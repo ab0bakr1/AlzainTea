@@ -19,12 +19,15 @@
 - **إتمام شراء متكامل وآمن (Checkout & Stock Reservation):** إعادة احتساب كاملة للأسعار، الضرائب (VAT)، الشحن، والخصومات على الخادم، مع حجز فوري للمخزون (`reservedStock`) داخل معاملة Prisma واحدة لمنع البيع الزائد (Overselling)، مع آلية تحرير فوري للمخزون (`releaseReservedStock`) عند فشل الدفع أو إلغائه.
 - **دورة حياة متكاملة للطلبات وآلة حالات صارمة (Orders Lifecycle & State Machine - منجز بالكامل):** نموذج آلة حالات نقي (`order-status.ts`) يتحكم بانتقالات حالات الطلب من `PENDING` حتى `DELIVERED` أو `CANCELLED` أو `REFUNDED`، مع إدارة ذرية للمخزون (`RELEASE_RESERVED` و `RESTOCK`) وسجل تدقيق تفصيلي زمني (`OrderStatusLog`).
 - **إلغاء واسترداد مالي آمن بقفل تزامني (Refund Concurrency Lock & Customer Cancel):** إتاحة إلغاء الطلب للعميل في المراحل المبكرة، وإلغاء واسترداد إداري تلقائي عبر بوابة الدفع الأصلية مع قفل تزامني (`claimRefund`) يمنع ازدواجية العمليات المالية.
-- **جدولة آلية لتحرير المخزون المنتهي (Automated Stock Expiration Cron):** مهمة دورية مجدولة عبر Vercel Cron (`/api/cron/expire-orders`) محروسة بـ `CRON_SECRET` تفحص الطلبات غير المدفوعة التي تجاوزت مهلتها (60 دقيقة) وتحرر المخزون المحجوز فوراً دون تدخل يدوي.
-- **نظام تقييمات ومراجعات موثّقة واعتدال إداري (Verified Reviews & Moderation - منجز بالكامل):** تقييمات المنتجات مقتصرة فقط على المشترين الذين استلموا طلباتهم فعلياً (`DELIVERED`)، مع تقييد مراجعة واحدة لكل مستخدم لكل منتج، وحساب توزيع التقييمات، وإخفاء أسماء المراجعين للخصوصية، ولوحة إدارة كاملة لاعتماد أو رفض أو حذف المراجعات (`/admin/reviews`).
+- **جدولة آلية لتحرير المخزون المنتهي (Automated Stock Expiration Cron):** مهمة دورية مجدولة عبر GitHub Actions (`.github/workflows/expire-orders.yml` كل 15 دقيقة `*/15 * * * *`) — وتدعم أيضاً Vercel Cron على خطة Pro — تستدعي `GET /api/cron/expire-orders` المحروس بـ `CRON_SECRET` لفحص الطلبات غير المدفوعة التي تجاوزت مهلتها (60 دقيقة) وتحرير المخزون المحجوز فوراً دون تدخل يدوي.
+- **استعادة كلمة المرور الآمنة (Password Reset Flow - منجز بالكامل):** نموذج `PasswordResetToken` في Prisma مع تشفير SHA-256 للتوكن، صلاحية 30 دقيقة واستخدام لمرة واحدة، استجابة موحدة تمنع كشف وجود البريد، تنفيذ غير معطل عبر `after()`، وتقييد معدل لكل بريد إلكتروني (`3/ساعة`) وإشعار بريدي عند تغيير كلمة المرور.
+- **تتبع حالة الطلب الموقّع للزوار والمسجلين (Signed Order Tracking - منجز بالكامل):** رمز تتبع موقّع بـ HMAC-SHA256 (`order-tracking.ts`) يُعاد مع جلسة الدفع ويُستخدم في `GET /api/checkout/status` لعرض حالة الطلب بعد العودة من البوابة (`CheckoutResult.tsx`) دون الحاجة لحساب، مع حماية ضد تعداد المعرفات (`404`).
+- **فحص صحة النظام وأدوات العمليات (Health Check & Ops Scripts - منجز بالكامل):** مسار `GET /api/health` لفحص اتصال قاعدة البيانات بمهلة 5 ثوانٍ، مع سكربتات تشغيل وإطلاق (`scripts/preflight-check.ts`, `scripts/smoke-test.ts`, `scripts/create-admin.ts`) وأدلة Staging و UAT والإطلاق في `docs/`.
+- **نظام تقييمات ومراجعات موثّقة واعتدال إداري (Verified Reviews & Moderation - منجز بالكامل):** تقييمات المنتجات مقتصرة فقط على المشترين الذين استلموا طلباتهم فعلياً (`DELIVERED`)، مع تقييد مراجعة واحدة لكل مستخدم لكل منتج، وحساب توزيع التقييمات، وإخفاء أسماء المراجعين للخصوصية، ولوحة إدارة كاملة لاعتماد أو رفض أو حذف المراجعات (`/admin/reviews`) مع إحصائيات وعمليات جماعية (`bulk`).
 - **قائمة رغبات سريعة ومتزامنة (Wishlist System - منجز بالكامل):** إضافة وحذف المنتجات في قائمة الرغبات بآلية Idempotent ضد التكرار، مع دعم نقطة نهاية خفيفة وسريعة (`idsOnly`) لفحص حالة الأيقونات في الكتالوج، وحساب المخزون الفعلي المتاح لحظياً.
-- **إشعارات البريد وتأكيد الطلب التلقائي (Transactional Emails via Resend - منجز بالكامل):** إرسال فوري لرسائل تأكيد الطلب والفواتير باللغتين العربية والإنجليزية، بحجز ذري يمنع إرسال البريد مرتين (`claimConfirmationEmail`)، وتكامل غير معطل عبر Next.js `after()` داخل معالجات الـ Webhook.
-- **لوحة تقارير وتحليلات إدارية شاملة (Admin Analytics & Reports Dashboard - منجز بالكامل):** استعراض حي لمؤشرات الأداء الرئيسية (KPIs)، الإيرادات مفصلة حسب العملات المختلفة، المبيعات حسب الدول، المنتجات الأكثر مبيعاً، وسلسلة زمنية يومية للطلبات، مع محرك تنبيهات المخزون المنخفض.
-- **إصلاحات معمارية شاملة وتوافق Next.js 16 و Prisma 7 (System-wide Fixes & Hardening):** توافق كامل مع معايير Next.js الحديثة لبارامترات المسارات غير التزامنية (`await params`)، توحيد كلي لمعالجة الأخطاء (`handleApiError` و `fail`)، وترقية مشغل Prisma إلى Driver Adapter الحديث (`@prisma/adapter-pg` و `PrismaPg`) مع ملف التكوين `prisma.config.ts`.
+- **إشعارات البريد وتأكيد الطلب التلقائي (Transactional Emails via Resend - منجز بالكامل):** إرسال فوري لرسائل تأكيد الطلبات والفواتير وإشعارات استعادة وتغيير كلمة المرور باللغتين العربية والإنجليزية، بحجز ذري يمنع إرسال البريد مرتين (`claimConfirmationEmail`)، وتكامل غير معطل عبر Next.js `after()` داخل معالجات الـ Webhook (Stripe و Tap/Moyasar) ومسارات المصادقة.
+- **لوحة تقارير وتحليلات إدارية وتصدير CSV (Admin Analytics & Orders CSV - منجز بالكامل):** استعراض حي لمؤشرات الأداء الرئيسية (KPIs)، الإيرادات مفصلة حسب العملات المختلفة، المبيعات حسب الدول، المنتجات الأكثر مبيعاً، سلسلة زمنية يومية للطلبات، محرك تنبيهات المخزون المنخفض، وتصدير الطلبات إلى CSV محمي ضد Formula Injection وبترميز UTF-8 BOM (`src/lib/orders-csv.ts`).
+- **إصلاحات معمارية شاملة وتوافق Next.js 16 و Prisma 7 (System-wide Fixes & Hardening):** توافق كامل مع معايير Next.js الحديثة لبارامترات المسارات غير التزامنية (`await params`)، توحيد كلي لمعالجة الأخطاء (`handleApiError` و `fail`)، وترقية مشغل Prisma إلى Driver Adapter الحديث (`@prisma/adapter-pg` و `PrismaPg` مع `ssl: { rejectUnauthorized: true }`) وملف التكوين `prisma.config.ts`.
 - **التدقيق الأمني الآلي والتحصين الشامل (Security Hardening & Automated API Audit - منجز بالكامل):** جناح تدقيق معماري آلي عبر `src/__tests__/security/api-audit.test.ts` يفحص عدم وصول الـ Route Handlers لـ Prisma مباشرة، وإلزامية `requireAdmin()` لمسارات الإدارة، و `requireUser()` لمسارات المستخدم، والتحقق عبر Zod لجميع عمليات الكتابة (POST/PUT/PATCH)، والتعامل الموحد مع الأخطاء عبر `fail()` و `handleApiError()`، وانتظار المعاملات الديناميكية غير التزامنية (`await params`)، وحظر الـ Raw SQL غير الآمن وحصر `dangerouslySetInnerHTML` على وسوم الـ JSON-LD فقط، والتأكد من عدم تسريب أي أسرار عبر متغيرات `NEXT_PUBLIC_*`.
 - **ترويسات أمان متقدمة ودفاع بالعمق (Enterprise Security Headers & CSP - منجز بالكامل):** ترويسات أمنية مشددة في `next.config.ts` تشمل سياسة أمان المحتوى (Content Security Policy مع وضع التقرير المبدئي Report-Only وقابلية الإنفاذ عبر `CSP_ENFORCE="true"`، وتضمين مصادر Stripe و Vercel Scripts و Google Fonts)، Strict-Transport-Security (HSTS)، X-Frame-Options: DENY لمنع هجمات Clickjacking، X-Content-Type-Options: nosniff لمنع استنتاج MIME، Referrer-Policy، Permissions-Policy، وحجب ترويسة كشف التقنية `x-powered-by`.
 - **تحديد معدل متقدم متعدد الطبقات (Multi-Tier Edge & Route Rate Limiting - منجز بالكامل):** منظومة تقييد معدل الطلبات عبر Upstash Redis تعمل على مستوى الـ Edge Middleware وعلى مستوى الـ Route Handlers بنافذة منزلقة (Sliding Window): تحديد مسارات المصادقة والتسجيل (10 في الدقيقة، و 40 في الساعة)، تحديد عمليات الكتابة الحساسة كالكوبونات والمراجعات والطلبات (30 في الدقيقة)، تحديد عام للـ API (120 في الدقيقة)، وتحديد مسارات الإدارة (300 في الدقيقة)، مع آلية Fail-Open ذكية تضمن استمرار عمل المتجر في حال تعثر خدمة Redis.
@@ -44,26 +47,26 @@
 
 | المجال | التقنية المستخدمة | التفاصيل والغرض |
 | :--- | :--- | :--- |
-| **Framework** | **Next.js 16.1.6 (App Router)** | إطار العمل الأساسي، Server Components و Client Components و Route Handlers مع دعم Async Params |
+| **Framework** | **Next.js 16.4.3 (App Router)** | إطار العمل الأساسي، Server Components و Client Components و Route Handlers مع دعم Async Params |
 | **Language** | **TypeScript 5** | فحص صارم للأنواع ومشاركة واجهات البيانات بين الـ Backend والـ Frontend |
 | **UI Library** | **React 19.2.3** | أحدث إصدار مع دعم React Actions والـ Hooks المتقدمة |
 | **Styling** | **Tailwind CSS v4 + PostCSS** | تنسيق سريع وحديث مع متغيرات التصميم في `src/styles/variables.css` |
-| **Database & ORM** | **PostgreSQL (Neon) + Prisma 7** | قاعدة بيانات علائقية متقدمة مع Prisma Client ومشغل `@prisma/adapter-pg` (`PrismaPg`) وفهارس مركبة عالية الأداء وتكوين `prisma.config.ts` |
-| **Validation** | **Zod 4** | التحقق الصارم من مدخلات الـ API، ونماذج الـ Frontend عبر `@hookform/resolvers` |
+| **Database & ORM** | **PostgreSQL (Neon) + Prisma 7 (^7.10.1)** | قاعدة بيانات علائقية متقدمة مع `@prisma/adapter-pg` (`PrismaPg`)، `@neon/config` و `@neon/env` (`neon.ts`)، فهارس مركبة وتكوين `prisma.config.ts` |
+| **Validation** | **Zod 4 (^4.6.5)** | التحقق الصارم من مدخلات الـ API، ونماذج الـ Frontend عبر `@hookform/resolvers` |
 | **State Management** | **Zustand 5** | إدارة حالة السلة واختيار الدولة (`cart-store.ts`, `useCountry.ts`) |
 | **Cart Persistence & Sync** | **Local Storage + Custom Merge** | إدارة السلة محلياً مع دعم دمج سلة الزائر مع حساب المستخدم عند تسجيل الدخول |
 | **Data Fetching & Cache**| **TanStack React Query 5 + Axios** | استعلامات الخادم في الواجهة، كاش ذكي، وإلغاء الاستعلامات التلقائي للطلبات والمنتجات والمراجعات والتقارير |
-| **Authentication** | **NextAuth.js (v4 JWT)** | إدارة الجلسات، الأدوار (`CUSTOMER`, `ADMIN`, `SUPER_ADMIN`) وحماية المسارات |
-| **Password Hashing** | **Argon2 (argon2id)** | تشفير فائق الأمان لكلمات المرور وفق معايير OWASP (مع دعم fallback لـ bcrypt) |
-| **Rate Limiting** | **Upstash Redis + @upstash/ratelimit** | تحديد معدل متقدم متعدد الطبقات (Edge Middleware + Route Handlers) مع Sliding Window و Fail-Open |
+| **Authentication** | **NextAuth.js (v4 JWT)** | إدارة الجلسات، الأدوار (`CUSTOMER`, `ADMIN`, `SUPER_ADMIN`)، واستعادة كلمة المرور عبر `PasswordResetToken` |
+| **Password Hashing** | **Argon2 (argon2id)** | تشفير فائق الأمان لكلمات المرور وفق معايير OWASP (مع دعم memoryCost: 19456) |
+| **Rate Limiting** | **Upstash Redis + @upstash/ratelimit** | تحديد معدل متعدد الطبقات (Edge Middleware + Route Handlers + لكل بريد لاستعادة كلمة المرور) مع Sliding Window و Fail-Open |
 | **Security Headers & CSP** | **Enterprise HTTP Headers** | سياسة أمان المحتوى (CSP Report-Only/Enforce)، HSTS، X-Frame-Options DENY، X-Content-Type-Options، و Permissions-Policy |
 | **SEO & Structured Data** | **Next Metadata + JSON-LD** | توليد ديناميكي لـ Metadata و OpenGraph و Twitter Cards، مع خريطة موقع ديناميكية `sitemap.ts`، `robots.ts`، ومخططات `Product` و `BreadcrumbList` |
-| **Payments** | **Stripe + Tap + Moyasar (مكتمل بالكامل)** | طبقة موحدة (`PaymentProvider`) مع توجيه ذكي للدول الخليجية والدولية، دعم Apple Pay و Mada، تحويل دقيق لعملات الخليج، وتبديل عبر Feature Flag، وWebhooks مؤمنة بـ HMAC وTiming-Safe |
-| **Transactional Email** | **Resend (v6)** | إرسال بريد تأكيد الطلبات والفواتير مع قوالب HTML/Text غنية، وحجز ذري يمنع التكرار وتكامل غير معطل عبر `after()` |
-| **Cron & Background Tasks** | **Vercel Cron (`vercel.json`)** | جدولة مهام آلية كل 15 دقيقة لتحرير المخزون المحجوز للطلبات المنتهية عبر `/api/cron/expire-orders` |
-| **Testing (Unit & Audit)** | **Vitest** | اختبارات وحدة وتكاملية لدورة الدفع والـ Idempotency، واختبارات آلة حالات الطلب، واختبارات خدمة البريد، وتدقيق معماري أمني آلي للمسارات (`api-audit.test.ts`) |
-| **Testing (E2E)** | **Playwright (@playwright/test)** | حزمة اختبارات E2E شاملة لرحلة الشراء، حراس المسارات (Guards)، ترويسات الأمان، الـ SEO، وفحص عقود الـ API |
-| **CI / CD Pipeline** | **GitHub Actions** | سير عمل جودة وأمان آلي (`.github/workflows/ci.yml`) يشمل Lint, Vitest, Security Audit, Dependency Audit, و Build |
+| **Payments** | **Stripe + Tap + Moyasar (مكتمل بالكامل)** | طبقة موحدة (`PaymentProvider`) وخدمة Webhooks موحدة (`webhook.service.ts`) مع فحص تطابق المبالغ، رصد الشذوذات، Apple Pay و Mada، وتحويل عملات الخليج ثلاثية الخانات |
+| **Transactional Email** | **Resend (v6)** | إرسال بريد تأكيد الطلبات واستعادة وتغيير كلمة المرور مع قوالب HTML/Text ثنائية اللغة وحجز ذري يمنع التكرار عبر `after()` |
+| **Cron & Scheduled Jobs** | **GitHub Actions Cron (`expire-orders.yml`)** | جدولة آلية كل 15 دقيقة (`*/15 * * * *`) لاستدعاء `/api/cron/expire-orders` وتحرير المخزون المحجوز للطلبات المنتهية |
+| **Testing (Unit & Audit)** | **Vitest 4** | 9 ملفات اختبار (93 اختباراً): دورة الدفع، `webhook.service`، مسارات الـ Webhook، آلة حالات الطلب والمتحققات، خدمة البريد، `health.service`، `orders-csv`، والتدقيق الأمني `api-audit.test.ts` |
+| **Testing (E2E)** | **Playwright (^1.64.1)** | اختبارات المتجر والحراسة والأمان في `tests/` (الموجّه لها في `playwright.config.ts`) بالإضافة إلى سيناريوهات `e2e/` |
+| **CI / CD Pipeline** | **GitHub Actions** | 3 مسارات عمل: `ci.yml` (Lint, Vitest, Build, Audit)، `playwright.yml` (E2E)، و `expire-orders.yml` (Cron كل 15 دقيقة) |
 | **Formatting** | **Native Intl APIs** | تنسيق مالي وتاريخي متعدد العملات يدعم العملات الخليجية ثلاثية الخانات (KWD, BHD, OMR) تلقائياً |
 | **Localization (i18n)**| **next-intl** | الترجمة وتعدد اللغات مع ملفات الرسائل في `src/messages/` وتوافق كامل مع اتجاه RTL |
 | **Theme** | **next-themes** | دعم الوضع الداكن والفاتح (Dark / Light Mode) |
@@ -80,33 +83,57 @@
 alzainTea/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml                   # خط أنابيب CI الآلي (lint, vitest, security audit, audit:deps, build)
-├── e2e/                             # حزمة اختبارات E2E الشاملة عبر Playwright
+│       ├── ci.yml                   # خط أنابيب CI الآلي (prisma:generate, lint, vitest, build, audit)
+│       ├── expire-orders.yml        # جدولة Cron كل 15 دقيقة لاستدعاء /api/cron/expire-orders
+│       └── playwright.yml           # تشغيل اختبارات Playwright في CI ورفع التقرير
+├── docs/                            # أدلة التشغيل والاختبار والإطلاق
+│   ├── LAUNCH-CHECKLIST.md          # قائمة التحقق للإطلاق الرسمي وخطة التراجع
+│   ├── STAGING.md                   # دليل إعداد بيئة Staging وفصل البيئات
+│   └── UAT-CHECKLIST.md             # قائمة اختبارات القبول (UAT) ومعايير Go/No-Go
+├── e2e/                             # اختبارات E2E الإضافية (حراسة المسارات، الأمان، رحلة الشراء)
 │   ├── guards-and-api.e2e.ts        # اختبار حراس المسارات (Auth Guards) وصيغة الـ API وعقود الأخطاء
 │   ├── security-and-seo.e2e.ts      # اختبار ترويسات الأمان ومحركات البحث (robots, sitemap, JSON-LD) والـ Rate Limit
 │   └── shopping-journey.e2e.ts      # اختبار رحلة الشراء الكاملة للزائر (كتالوج ← منتج ← سلة ← Checkout)
+├── tests/                           # اختبارات Playwright المعتمدة في playwright.config.ts (testDir: ./tests)
+│   ├── auth-and-access.spec.ts      # اختبارات المصادقة وحماية مسار /admin
+│   ├── example.spec.ts              # اختبار مبدئي
+│   ├── payment-safety.spec.ts       # حواجز أمان الدفع وعدم استخدام مفاتيح إنتاج في الاختبار
+│   ├── store.spec.ts                # فحص الصفحة الرئيسية والروابط الداخلية
+│   └── storefront.spec.ts           # فحص الأداء البصري والروابط والصور في الواجهة
+├── scripts/                         # سكربتات العمليات وما قبل النشر
+│   ├── create-admin.ts              # إنشاء/ترقية مدير (ADMIN / SUPER_ADMIN) بكلمة مرور مخفية
+│   ├── preflight-check.ts           # فحص متغيرات البيئة ومطابقتها ومنع مشاركة الأسرار قبل النشر
+│   └── smoke-test.ts                # اختبار دخان HTTP شامل للبيئة المنشورة (Health, Guards, SEO, Cron)
+├── neon.ts                          # سياسة فروع Neon (@neon/config/v1)
 ├── playwright.config.ts             # إعدادات Playwright وتكامل خادم الويب
 ├── prisma.config.ts                 # تكوين Prisma 7 ومحددات الهجرة وبذر البيانات
+├── vitest.config.ts                 # إعدادات Vitest (include: src/**/*.test.ts)
 ├── prisma/
-│   ├── migrations/                  # سجل هجرات قاعدة البيانات (يشمل فهارس الأسبوع 8 المركبة)
-│   ├── schema.prisma                # المخطط الكامل (11 نموذجاً، 6 Enums، وفهارس مركبة عالية الأداء)
+│   ├── migrations/                  # سجل هجرات قاعدة البيانات (week7_reviews_email, add_performance_indexes)
+│   ├── schema.prisma                # المخطط الكامل (12 نموذجاً، 6 Enums، وفهارس مركبة عالية الأداء)
 │   └── seed.ts                      # بذر البيانات الأولية (أصناف، منتجات، متغيرات، مستخدمين)
 ├── public/
 │   ├── assets/                      # أصول الوسائط (صور وأيقونات وملفات Lottie)
-│   └── favicon.ico
+│   └── images/products/             # صور المنتجات المحلية
 ├── src/
-│   ├── __tests__/                   # اختبارات الأمان والتدقيق المعماري
-│   │   └── security/
-│   │       └── api-audit.test.ts    # تدقيق أمني ومعماري آلي لكافة مسارات الـ API والكود
-│   ├── animations/                  # خطافات وحركات GSAP
+│   ├── __tests__/                   # اختبارات الأمان والتدقيق المعماري وتكامل المسارات
+│   │   ├── security/
+│   │   │   └── api-audit.test.ts    # تدقيق أمني ومعماري آلي لكافة مسارات الـ API والكود
+│   │   └── webhook-routes.test.ts   # اختبارات تكاملية لمساري Webhooks (Stripe و Local Gateway)
+│   ├── animations/                  # خطافات وحركات GSAP (floating.tsx, Reveal.tsx)
 │   ├── app/                         # App Router الخاص بـ Next.js
 │   │   ├── (auth)/                  # مسارات المصادقة
 │   │   │   ├── login/page.tsx       # تسجيل الدخول
 │   │   │   ├── register/page.tsx    # تسجيل حساب جديد
-│   │   │   └── forgot-password/     # استعادة كلمة المرور
-│   │   ├── (public)/                # صفحات عامة ثابتة (about, faqs, pricing)
+│   │   │   ├── forgot-password/     # طلب استعادة كلمة المرور
+│   │   │   └── reset-password/      # تعيين كلمة مرور جديدة بالرمز
+│   │   ├── (public)/                # صفحات عامة إضافية (faqs, pricing)
 │   │   ├── (shop)/                  # صفحات المتجر الموجهة للعميل
-│   │   │   ├── layout.tsx           # تخطيط المتجر الرئيسي (Header + Footer + CartDrawer)
+│   │   │   ├── layout.tsx           # تخطيط المتجر الرئيسي (Header + Footer)
+│   │   │   ├── page.tsx             # الصفحة الرئيسية للمتجر (Server Component + ISR + JSON-LD)
+│   │   │   ├── about/page.tsx       # صفحة عن المتجر
+│   │   │   ├── contact/page.tsx     # صفحة اتصل بنا
+│   │   │   ├── faq/page.tsx         # صفحة الأسئلة الشائعة
 │   │   │   ├── products/            # دليل المنتجات والبحث والفلترة
 │   │   │   │   └── [slug]/
 │   │   │   │       ├── layout.tsx   # توليد ديناميكي لـ Metadata وحقن Product & Breadcrumbs JSON-LD
@@ -118,24 +145,28 @@ alzainTea/
 │   │   │   ├── cart/                # صفحة مراجعة سلة المشتريات
 │   │   │   ├── checkout/            # مسار الدفع والشحن
 │   │   │   │   ├── cancel/          # صفحة إلغاء الدفع
-│   │   │   │   ├── success/         # صفحة نجاح الدفع وتأكيد الطلب
+│   │   │   │   ├── success/         # صفحة نتيجة الدفع وتأكيد الطلب (CheckoutResult)
 │   │   │   │   └── page.tsx         # صفحة Checkout الرئيسية
 │   │   │   └── account/             # بوابة العميل
+│   │   │       ├── addresses/       # صفحة إدارة العناوين (/account/addresses)
 │   │   │       ├── orders/          # قائمة طلبات العميل
 │   │   │       │   └── [id]/        # تفاصيل وتتبع الطلب للعميل وإلغاؤه
 │   │   │       ├── wishlist/        # صفحة استعراض وإدارة قائمة الرغبات
 │   │   │       └── page.tsx         # الملف الشخصي والعناوين
-│   │   ├── admin/                   # شاشات لوحة تحكم الإدارة (محمية بـ ADMIN)
-│   │   │   ├── categories/          # إدارة وتعديل وإنشاء الفئات
-│   │   │   ├── products/            # إدارة المنتجات (قائمة، جديد، وتعديل [id])
-│   │   │   ├── orders/              # إدارة ومتابعة الطلبات وتحديث حالاتها واستردادها
-│   │   │   ├── reviews/             # إدارة واعتدال مراجعات العملاء (قبول / رفض / حذف)
+│   │   ├── admin/                   # شاشات لوحة تحكم الإدارة (محمية بـ ADMIN / SUPER_ADMIN)
+│   │   │   ├── layout.tsx           # تخطيط الإدارة مع AdminSidebar والتحقق الخادمي
+│   │   │   ├── categories/          # إدارة وتعديل وإنشاء الفئات (page, new, [id])
+│   │   │   ├── products/            # إدارة المنتجات (قائمة، جديد، وتعديل [id]/edit)
+│   │   │   ├── orders/              # إدارة ومتابعة الطلبات وتحديث حالاتها واستردادها وتصديرها CSV
+│   │   │   ├── reviews/             # إدارة واعتدال مراجعات العملاء وإحصائياتها والعمليات الجماعية
 │   │   │   └── page.tsx             # لوحة الإحصائيات العامة ومؤشرات الـ KPIs والمبيعات
 │   │   ├── api/                     # واجهات الـ HTTP الخلفية (Route Handlers)
+│   │   │   ├── health/route.ts      # GET فحص صحة النظام وقاعدة البيانات (200 ok / 503 degraded)
 │   │   │   ├── addresses/           # GET (قائمة عناوين المستخدم) و POST (إضافة عنوان)
 │   │   │   │   └── [id]/            # PATCH (تعديل) و DELETE (حذف عنوان)
 │   │   │   ├── admin/               # مسارات إدارية محمية (requireAdmin)
 │   │   │   │   ├── categories/      # GET (قائمة الإدارة) و POST (إنشاء فئة)
+│   │   │   │   │   ├── options/     # GET قائمة مسطحة للفئات لقوائم الاختيار بدون ترقيم
 │   │   │   │   │   └── [id]/        # GET, PATCH, DELETE للفئة
 │   │   │   │   ├── orders/          # GET قائمة كل الطلبات بالفلترة والبحث والترقيم
 │   │   │   │   │   └── [id]/        # GET تفاصيل الطلب + PATCH تحديث الحالة والاسترداد والمخزون
@@ -145,23 +176,26 @@ alzainTea/
 │   │   │   │   │   ├── overview/    # GET ملخص الإيرادات والمبيعات والـ KPIs والسلاسل اليومية
 │   │   │   │   │   └── low-stock/   # GET تنبيهات المنتجات ذات المخزون المنخفض
 │   │   │   │   └── reviews/         # إدارة المراجعات
-│   │   │   │       ├── route.ts     # GET استعراض المراجعات مع فلترة الحالة والترقيم
+│   │   │   │       ├── route.ts     # GET استعراض المراجعات مع الفلترة والبحث والترقيم
+│   │   │   │       ├── stats/       # GET إحصائيات المراجعات ومتوسط التقييم
+│   │   │   │       ├── bulk/        # POST اعتماد/رفض/حذف جماعي للمراجعات
 │   │   │   │       └── [id]/        # PATCH (اعتماد/رفض) و DELETE للمراجعة
 │   │   │   ├── auth/
 │   │   │   │   ├── [...nextauth]/   # معالج جلسات NextAuth
-│   │   │   │   └── register/        # POST تسجيل مستخدم جديد
+│   │   │   │   ├── register/        # POST تسجيل مستخدم جديد
+│   │   │   │   ├── forgot-password/ # POST طلب استعادة كلمة المرور (مع Rate Limit للبريد و after)
+│   │   │   │   └── reset-password/  # POST تعيين كلمة مرور جديدة وإرسال تنبيه أمني
 │   │   │   ├── cart/
 │   │   │   │   └── validate/        # POST التحقق من توفر عناصر السلة وتطابق الأسعار
 │   │   │   ├── categories/          # GET الفئات العامة للمتجر
+│   │   │   │   └── [slug]/          # GET تفاصيل فئة محددة بالـ slug
 │   │   │   ├── checkout/
-│   │   │   │   └── session/         # POST إنشاء جلسة Checkout وحجز المخزون وربط الدفع
+│   │   │   │   ├── session/         # POST إنشاء جلسة Checkout وحجز المخزون وتوليد trackingToken
+│   │   │   │   └── status/          # GET تتبع حالة الطلب بالرمز الموقّع (للزوار والمسجلين)
 │   │   │   ├── coupons/
 │   │   │   │   └── validate/        # POST التحقق من شروط الكوبون وحساب قيمة الخصم
 │   │   │   ├── cron/
 │   │   │   │   └── expire-orders/   # GET مهمة دورية لإنهاء الطلبات المنتهية وتحرير المخزون المحجوز
-│   │   │   ├── notifications/       # واجهات الإشعارات
-│   │   │   │   ├── email/           # نقاط نهاية البريد
-│   │   │   │   └── whatsapp/        # بنية تحتية لـ WhatsApp (V2)
 │   │   │   ├── orders/              # GET قائمة طلبات العميل المسجل
 │   │   │   │   └── [id]/            # GET تفاصيل طلب العميل
 │   │   │   │       └── cancel/      # POST إلغاء العميل لطلبه مع تحرير المخزون والاسترداد
@@ -173,73 +207,80 @@ alzainTea/
 │   │   │   ├── shipping/
 │   │   │   │   └── calculate/       # GET حاسبة رسوم وأيام الشحن حسب الدولة
 │   │   │   ├── webhooks/
-│   │   │   │   ├── stripe/          # POST معالج إشعارات Stripe الموقعة رقمياً
-│   │   │   │   └── local-gateway/   # POST معالج إشعارات البوابة الخليجية مع إرسال بريد التأكيد
+│   │   │   │   ├── stripe/          # POST معالج أحداث Stripe الموقعة رقمياً + بريد التأكيد
+│   │   │   │   └── local-gateway/   # POST معالج أحداث البوابة الخليجية + بريد التأكيد
 │   │   │   └── wishlist/            # GET (قائمة المفضلة أو المعرفات)، POST (إضافة)، DELETE (حذف)
+│   │   ├── favicon.ico
 │   │   ├── globals.css              # ملف التنسيق العام و Tailwind
 │   │   ├── layout.tsx               # Root Layout
-│   │   ├── providers.tsx            # مزودي الواجهة وحاوية TanStack Query Client
+│   │   ├── loading.tsx              # واجهة التحميل العامة
+│   │   ├── not-found.tsx            # صفحة 404 المخصصة
+│   │   ├── providers.tsx            # حاوية QueryClient البديلة
 │   │   ├── robots.ts                # توليد robots.txt ديناميكياً مع حظر المسارات الحساسة
-│   │   ├── sitemap.ts               # توليد sitemap.xml ديناميكياً مع روابط المنتجات والأصناف
-│   │   └── page.tsx                 # الصفحة الرئيسية (Landing Page)
+│   │   └── sitemap.ts               # توليد sitemap.xml ديناميكياً مع روابط المنتجات والأصناف
 │   ├── components/                  # مكونات الواجهة
-│   │   ├── admin/                   # مكونات الإدارة (CategoriesTable, CategoryForm, DashboardStats, OrderDetail, OrdersTable, ProductForm, ProductsTable, ReviewsTable)
-│   │   ├── atoms/                   # أصغر العناصر (Button, Text, Title, Icon, Images)
-│   │   ├── molecules/               # عناصر مركبة (SearchBox, NavItem, FormField)
-│   │   ├── organisms/               # هياكل كاملة (Navbar, Footer)
-│   │   ├── seo/                     # مكونات محركات البحث
-│   │   │   └── JsonLd.tsx           # حقن بيانات Schema.org بأمان وسرعة
-│   │   ├── shop/                    # مكونات المتجر (CartDrawer, CountrySelector, CurrencySelector, ProductCard, ProductReviews, WishlistButton...)
-│   │   ├── checkout/                # مكونات الدفع والشحن (PaymentMethodPicker, ShippingCalculator, VatField)
-│   │   ├── layout/                  # مكونات التخطيط واللغات
-│   │   └── ui/                      # مكونات الأساس المشتركة (Dialog, Dropdown, Skeleton, OrderStatusBadge, OrderTimeline)
-│   ├── hooks/                       # الخطافات المخصصة (useAdminReports, useCart, useCartAuthSync, useCountry, useOrders, useProducts, useProductFiltersUrl, useReviews, useWishlist)
+│   │   ├── admin/                   # AdminSidebar, CategoriesTable, CategoryForm, DailyOrdersChart, DashboardStats, OrderDetail, OrdersTable, ProductEditor, ProductForm, ProductImagesField, ProductsTable, ProductVariantsField, ReviewsStats, ReviewsTable
+│   │   ├── atoms/                   # Button, Icon, Images, LocalSwitcher, Text, ThemeButton, Title, navbar/*
+│   │   ├── auth/                    # AuthButton, AuthField, AuthShell, ForgotPasswordForm, LoginForm, RegisterForm, ResetPasswordForm
+│   │   ├── checkout/                # AddressStep, CheckoutResult, checkout-utils, CheckoutView, CouponField, OrderSummary, PaymentMethodPicker, ResultHero, ShippingCalculator, StepHeading, VatField
+│   │   ├── layout/                  # LanguageSwitcher, PublicLayout
+│   │   ├── molecules/               # Box, navbar/* (AuthActions, CartLink, DesktopNavLinks, MobileAuthSection, MobileNavHeader, MobileNavLinks, UserMenu)
+│   │   ├── organisms/               # Navbar, Footer
+│   │   ├── seo/                     # JsonLd.tsx (حقن بيانات Schema.org بأمان)
+│   │   ├── shop/                    # AddressesManager, AddressForm, CancelOrderDialog, CartDrawer, CartView, CategoryProducts, ContactForm, CountrySelector, CurrencySelector, MyAccount, MyOrderDetail, MyOrdersList, MyWishlist, OrderProgress, Pagination, ProductCard, ProductFilters, ProductGallery, ProductPurchasePanel, ProductReviews, ProductsCatalog, ProductSearch, StarRating, WishlistButton
+│   │   └── ui/                      # ConfirmDialog, OrderStatusBadge, OrderTimeline, ReviewStatusBadge
+│   ├── hooks/                       # useAddresses, useAdminCategories, useAdminOrderFilters, useAdminProducts, useAdminReports, useAdminReviewFilters, useAuthActions, useCart, useCartAuthSync, useCountry, useOrders, useProductFiltersUrl, useProducts, useReviews, useWishlist
+│   ├── i18n/                        # إعدادات next-intl وتغيير اللغة (locale.ts, request.ts)
 │   ├── lib/                         # المكتبات المشتركة والأدوات المساعدة
+│   │   ├── __tests__/orders-csv.test.ts # اختبارات تصدير CSV ومنع Formula Injection
 │   │   ├── api-error.ts             # فئات أخطاء الـ API الموحدة ودالة handleApiError
 │   │   ├── api-response.ts          # دوال التنسيق القياسي للاستجابات (ok, fail, validationError)
 │   │   ├── auth.ts                  # تكوين NextAuth
 │   │   ├── cart-merge.ts            # منطق دمج سلة الزائر مع سلة المستخدم في التخزين المحلي
+│   │   ├── checkout-money.ts        # حساب وتنسيق المبالغ في واجهة الدفع بنفس منطق الخادم
 │   │   ├── cn.tsx                   # دمج كلاسات Tailwind
 │   │   ├── currency.ts              # تحويل العملات وتنسيق الوحدات الصغرى
 │   │   ├── email.ts                 # عميل Resend لإرسال الرسائل الإلكترونية مع آلية fallback
 │   │   ├── gcc-currency.ts          # أسعار صرف الخليج والتعامل الخاص مع العملات ثلاثية الخانات (KWD, BHD, OMR)
 │   │   ├── get-error-message.ts     # استخراج رسائل الأخطاء الآمنة
 │   │   ├── order-format.ts          # تنسيق العملات والتواريخ عبر Native Intl (يدعم KWD/BHD/OMR)
+│   │   ├── orders-csv.ts            # بناء وتنزيل ملفات CSV للطلبات مع حماية Formula Injection
 │   │   ├── password.ts              # تشفير وفحص كلمات المرور عبر Argon2id
 │   │   ├── payment-gateway.ts       # عملاء HTTP منخفضو المستوى لـ Tap و Moyasar
-│   │   ├── prisma.ts                # Prisma Client Singleton مع مشغل PrismaPg Driver Adapter
-│   │   ├── rate-limit.ts            # تقييد معدل الطلبات متعدد الطبقات عبر Upstash Redis (Edge & Route Limiters)
-│   │   ├── require-admin.ts         # حماية المسارات الإدارية والتحقق من صلاحية ADMIN
+│   │   ├── prisma.ts                # Prisma Client Singleton مع مشغل PrismaPg Driver Adapter (SSL strict)
+│   │   ├── rate-limit.ts            # تقييد معدل الطلبات متعدد الطبقات عبر Upstash Redis
+│   │   ├── require-admin.ts         # حماية المسارات الإدارية والتحقق من صلاحية ADMIN / SUPER_ADMIN
 │   │   ├── require-user.ts          # التحقق من جلسة العميل واستخراج معرفه
+│   │   ├── safe-redirect.ts         # التحقق من روابط التحويل الداخلية ومنع Open Redirect
 │   │   ├── shipping-rates.ts        # جدول أسعار الشحن والبلدان المدعومة
 │   │   ├── site.ts                  # ثوابت الموقع وتوليد الروابط المطلقة للـ SEO
-│   │   └── stripe.ts                # تهيئة Stripe SDK
+│   │   ├── stripe.ts                # تهيئة Stripe SDK
+│   │   └── validations/auth.ts      # مخططات تحقق نماذج المصادقة في الواجهة
+│   ├── messages/                    # ملفات الترجمة (ar.json, en.json)
 │   ├── modules/                     # طبقة منطق الأعمال والوصول لقاعدة البيانات (Modular Monolith)
-│   │   ├── addresses/               # مستودع وخدمة العناوين (address.repository.ts, address.service.ts, address.validators.ts)
-│   │   ├── auth/                    # خدمة ومتحققات المصادقة (auth.service.ts, auth.validators.ts)
-│   │   ├── cart/                    # خدمة التحقق من السلة (cart.service.ts, cart.validators.ts)
-│   │   ├── categories/              # مستودع وخدمة الفئات (category.repository.ts, category.service.ts, category.validators.ts)
-│   │   ├── checkout/                # خدمة ومستودع إتمام الشراء وحجز المخزون (checkout.service.ts, checkout.repository.ts, checkout.validators.ts)
-│   │   ├── coupons/                 # خدمة ومستودع فحص الكوبونات (coupon.service.ts, coupon.repository.ts, coupon.validators.ts)
-│   │   ├── notifications/           # خدمة إشعارات البريد وتأكيد الطلبات (repository, service, templates, tests)
-│   │   ├── orders/                  # إدارة دورة حياة الطلبات والمخزون والاسترداد (state machine, adapter, repository, service, validators, tests)
-│   │   ├── payments/                # طبقة الدفع الموحدة ومزودو البوابات (Stripe, Tap, Moyasar, Local Provider, tests)
-│   │   ├── products/                # مستودع وخدمة المنتجات (product.repository.ts, product.service.ts, product.validators.ts)
-│   │   ├── reports/                 # خدمة ومستودع تقارير الإدارة والمبيعات (report.repository.ts, report.service.ts, report.validators.ts)
-│   │   ├── reviews/                 # خدمة ومستودع تقييمات المنتجات والاعتدال (review.repository.ts, review.service.ts, review.validators.ts)
-│   │   ├── seo/                     # خدمة ومستودع محركات البحث والبيانات المهيكلة
-│   │   │   ├── seo.repository.ts    # استعلامات Prisma لكاش الـ SEO و Sitemap
-│   │   │   └── seo.service.ts       # بناء الـ Metadata و JSON-LD للمنتجات والفئات
-│   │   ├── shipping/                # خدمة ومتحققات الشحن (shipping.service.ts, shipping.validators.ts)
-│   │   └── wishlist/                # خدمة ومستودع قائمة الرغبات (wishlist.repository.ts, wishlist.service.ts, wishlist.validators.ts)
+│   │   ├── addresses/               # address.repository.ts, address.service.ts, address.validators.ts
+│   │   ├── auth/                    # auth.service.ts, auth.validators.ts, password-reset.repository.ts, password-reset.service.ts
+│   │   ├── cart/                    # cart.service.ts, cart.validators.ts
+│   │   ├── categories/              # category.repository.ts, category.service.ts, category.validators.ts
+│   │   ├── checkout/                # checkout.repository.ts, checkout.service.ts, checkout.validators.ts, order-tracking.ts, order-tracking.repository.ts, order-tracking.service.ts, order-tracking.validators.ts
+│   │   ├── coupons/                 # coupon.repository.ts, coupon.service.ts, coupon.validators.ts
+│   │   ├── health/                  # health.repository.ts, health.service.ts, __tests__/health.service.test.ts
+│   │   ├── notifications/           # auth-email-templates.ts, email-templates.ts, notification.repository.ts, notification.service.ts, __tests__/notification.service.test.ts
+│   │   ├── orders/                  # order-status.ts, order-refund.adapter.ts, order.repository.ts, order.service.ts, order.validators.ts, __tests__/*
+│   │   ├── payments/                # payment.service.ts, payment.types.ts, webhook.service.ts, providers/*, __tests__/*
+│   │   ├── products/                # product.repository.ts, product.service.ts, product.validators.ts
+│   │   ├── reports/                 # report.repository.ts, report.service.ts, report.validators.ts
+│   │   ├── reviews/                 # review.repository.ts, review.service.ts, review.validators.ts
+│   │   ├── seo/                     # seo.repository.ts, seo.service.ts
+│   │   ├── shipping/                # shipping.service.ts, shipping.validators.ts
+│   │   └── wishlist/                # wishlist.repository.ts, wishlist.service.ts, wishlist.validators.ts
 │   ├── middleware.ts                # طبقة الحماية المتكاملة (Rate Limiting + Admin/Customer Guards)
-│   ├── providers/                   # مزودي التطبيق (AppProviders.tsx)
-│   ├── services/                    # طبقة استدعاء الـ API من الواجهة الأمامية (products, categories, orders, reviews, wishlist, reports)
+│   ├── providers/                   # AppProviders.tsx, CartAuthSync.tsx, ThemeProvider.tsx
+│   ├── services/                    # addresses, auth.service, categories.service, checkout.service, order-result.service, orders.service, products.service, reports, reviews, wishlist
 │   ├── store/                       # مخازن الحالة العامة (cart-store.ts)
 │   ├── styles/                      # متغيرات نظام التصميم (variables.css)
 │   └── types/                       # تعريفات TypeScript العامة (cart.d.ts, next-auth.d.ts, global.d.ts)
-├── next.config.ts                   # إعدادات Next.js وترويسات الأمان الصارمة (CSP, HSTS, X-Frame-Options...)
-├── vercel.json                      # تكوين مهام Cron المجدولة (expire-orders كل 15 دقيقة)
+├── next.config.ts                   # إعدادات Next.js وترويسات الأمان والـ Cache-Control والصور
 └── package.json
 ```
 
@@ -264,19 +305,20 @@ enum ProductStatus { DRAFT ACTIVE ARCHIVED OUT_OF_STOCK }
 // Models
 // ============================================================================
 model User {
-  id            String         @id @default(cuid())
-  name          String
-  email         String         @unique
-  password      String?        // مشفر عبر Argon2id (nullable لدعم OAuth مستقبلاً)
-  role          Role           @default(CUSTOMER)
-  emailVerified DateTime?
-  orders        Order[]
-  addresses     Address[]
-  reviews       Review[]
-  wishlist      WishlistItem[]
-  couponUsages  CouponUsage[]
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  id                  String               @id @default(cuid())
+  name                String
+  email               String               @unique
+  password            String?              // مشفر عبر Argon2id (nullable لدعم OAuth مستقبلاً)
+  role                Role                 @default(CUSTOMER)
+  emailVerified       DateTime?
+  orders              Order[]
+  addresses           Address[]
+  reviews             Review[]
+  wishlist            WishlistItem[]
+  couponUsages        CouponUsage[]
+  passwordResetTokens PasswordResetToken[]
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
 
   @@index([email])
 }
@@ -486,6 +528,19 @@ model WishlistItem {
 
   @@unique([userId, productId])
 }
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
 ```
 
 ---
@@ -642,29 +697,30 @@ model WishlistItem {
   - المنتجات تُسعر وتُخزن بالدولار (`USD`) كمصدر حقيقة وحيد.
   - تُحول كل العناصر (المجموع، الخصم، الشحن، الضريبة) إلى العملة المحلية أولاً ثم يُحسب الإجمالي النهائي لتفادي تراكم الفروقات.
 
-### هـ. معالجات الـ Webhooks المزدوجة وضمان الـ Idempotency وتحرير المخزون:
-1. **مسار البوابة المحلية (`POST /api/webhooks/local-gateway`)**:
-   - يستقبل إشعارات البوابة المفعلة (Tap أو Moyasar) ويتحقق من التوقيع.
-   - **عند نجاح الدفع (`PAID`)**: فحص هل الطلب مدفوع مسبقاً عبر `findOrderByPaymentRef`، ثم استدعاء `markOrderPaid(orderId, gatewayLabel)` الذي يخصم `stock` ويصفر `reservedStock` ويحدّث الحالة إلى `CONFIRMED`.
-   - **عند فشل الدفع (`FAILED`)**: استدعاء `releaseReservedStock` لتحرير المخزون المحجوز فوراً.
-2. **مسار Stripe Webhook (`POST /api/webhooks/stripe`)**:
-   - التحقق المشفر من ترويسة `stripe-signature` عبر SDK.
-   - معالجة `checkout.session.completed` لتأكيد الدفع بشكل Idempotent.
-   - معالجة `checkout.session.expired` لتحرير المخزون المحجوز فوراً دون انتظار تدخل يدوي.
-3. **تحرير المخزون الذري المحمي (`releaseReservedStock`)**:
+### هـ. خدمة الـ Webhooks الموحدة (`src/modules/payments/webhook.service.ts`) وضمان الـ Idempotency:
+تم توحيد منطق معالجة أحداث الدفع لكل البوابات في `webhook.service.ts` بحيث تكون مسارات HTTP (`/api/webhooks/stripe` و `/api/webhooks/local-gateway`) رقيقة تماماً:
+1. **التحقق المشفر (`verifyWebhookOrReject`)**:
+   - Stripe: التحقق من ترويسة `stripe-signature` عبر SDK (مهلة جلسة الدفع `PAYMENT_SESSION_TTL_MINUTES = 55` دقيقة لتسبق مهلة الـ Cron البالغة 60 دقيقة).
+   - البوابة المحلية (`tap` أو `moyasar`): التحقق من `hashstring` (HMAC-SHA256) أو `secret_token` بمقارنة ثابتة التوقيت (`timingSafeEqual`).
+2. **مطابقة المبلغ والعملة ورصد الشذوذات (`checkPaidAmount` & `reportWebhookAnomaly`)**:
+   - عند وصول حدث `PAID`، يتحقق النظام من تطابق العملة والمبلغ المدفوع بالوحدة الصغرى مع `order.total` (مع هامش تقريب للعملات ثلاثية الخانات).
+   - الوضع الافتراضي `warn` يسجّل التنبيهات بصيغة `[WEBHOOK_ANOMALY]` دون رفض دفعة موقعة، ويمكن تشديده بالرفض التلقائي عبر `WEBHOOK_AMOUNT_CHECK="enforce"`.
+   - رصد الدفعات بلا طلب (`PAID_WITHOUT_ORDER`)، تعارض `orderId`، الدفعات المتأخرة على طلبات منتهية/ملغاة (`LATE_PAYMENT_ON_CLOSED_ORDER`)، والاسترداد الخارجي من لوحة المزود (`EXTERNAL_REFUND` عبر `charge.refunded` أو `payment_refunded` مع تحويل `pi_...` إلى `cs_...` عبر `resolveOrderPaymentRef`).
+3. **الـ Idempotency وبريد التأكيد عبر `after()`**:
+   - **عند نجاح الدفع (`PAID`)**: استدعاء `markOrderPaid(orderId, gatewayLabel)` بشكل ذري (خصم `stock` وتصفير `reservedStock` وتحديث الحالة إلى `CONFIRMED`)، ثم جدولة بريد التأكيد في **كلا المسارين** (Stripe والبوابة المحلية) عبر `after(() => sendOrderConfirmationEmail(emailOrderId))` حتى في حالة `ALREADY_PAID` (الحجز الذري يمنع التكرار).
+   - **عند فشل الدفع أو انتهاء الجلسة (`FAILED`)**: استدعاء `releaseReservedStock` لتحرير المخزون المحجوز فوراً.
+4. **تحرير المخزون الذري المحمي (`releaseReservedStock`)**:
    - يعمل داخل `prisma.$transaction`.
    - للمنتجات العادية: يطرح الكمية من `reservedStock` لتعود متاحة للبيع فوراً.
    - للمتغيرات (Variants): يضيف الكمية مجدداً إلى `stock`.
    - يسجل سبب الإلغاء في `OrderStatusLog`، ويمنع تحرير المخزون مرتين لنفس الطلب.
 
-### و. اختبارات دورة الدفع الآلية (`src/modules/payments/__tests__/payment-cycle.test.ts`):
-مجموعة اختبارات شاملة باستخدام Vitest تم فيها محاكاة (Mocking) لكل من Stripe SDK و Tap و Moyasar وقاعدة البيانات:
+### و. اختبارات دورة الدفع والـ Webhooks الآلية:
+تغطية شاملة عبر Vitest في `payment-cycle.test.ts` و `webhook.service.test.ts` و `src/__tests__/webhook-routes.test.ts`:
 1. **اختبار توجيه البوابات**: التأكد من توجيه الدول غير الخليجية لـ Stripe، وتوجيه دول الخليج لـ Tap أو Moyasar وفق متغير البيئة، ورمي استثناء صريح عند وضع قيمة غير مدعومة.
-2. **اختبار توقيع Tap**: التأكد من قبول التوقيع السليم ورفض أي حدث تم التلاعب بقيمته (حتى لو بقي التوقيع القديم).
-3. **اختبار Moyasar secret_token**: التأكد من قبول التوكن المطابق ورفض التوكنات الخاطئة.
-4. **اختبار عدم التكرار (Idempotency)**:
-   - استدعاء `markOrderPaid` مرتين متتاليتين يضمن عدم خصم المخزون مرتين.
-   - استدعاء `releaseReservedStock` مرتين متتاليتين يضمن عدم إعادة المخزون مرتين.
+2. **اختبار توقيع Tap و Moyasar و Stripe**: التأكد من قبول التواقيع السليمة ورفض أي حدث تم التلاعب بقيمته دون تسريب تفاصيل داخلية.
+3. **اختبار `webhook.service.ts` ومطابقة المبالغ**: التحقق من `checkPaidAmount` ووضعي `warn` / `enforce` ورصد الدفعات المتأخرة والاستردادات الخارجية.
+4. **اختبار عدم التكرار (Idempotency)**: التأكد من عدم خصم المخزون مرتين عند تكرار `markOrderPaid` وعدم إعادة المخزون مرتين عند تكرار `releaseReservedStock`.
 
 ---
 
@@ -714,20 +770,20 @@ model WishlistItem {
 - إرجاع خطأ `404 ORDER_NOT_FOUND` (بدل 403) إذا لم يكن الطلب للمستخدم، لمنع استكشاف وجود طلبات المستخدمين الآخرين (ID Enumeration).
 - إذا كان الطلب مدفوعاً، يتم بدء الاسترداد المالي آلياً وتحرير المخزون.
 
-### هـ. الجدولة الآلية لإنهاء الطلبات المعلقة وتحرير المخزون (Vercel Cron):
+### هـ. الجدولة الآلية لإنهاء الطلبات المعلقة وتحرير المخزون (Scheduled Cron):
 - **نقطة النهاية المجدولة (`GET /api/cron/expire-orders`)**:
   - محمية بمطابقة سرية ثابتة التوقيت (`timingSafeEqual`) لترويسة `Authorization: Bearer $CRON_SECRET`.
   - تستدعي `expireStalePendingOrders(60)` للبحث عن الطلبات في حالة `PENDING` و `UNPAID` التي تجاوز عمرها 60 دقيقة.
   - تنقل حالتها ذرياً إلى `FAILED`، وتحرر المخزون المحجوز، وتوثق الفاعل كـ `[system]`.
-- **ملف الإعداد (`vercel.json`)**:
-  - جدولة آلية للعمل كل 15 دقيقة (`*/15 * * * *`).
+- **آلية التشغيل (`.github/workflows/expire-orders.yml`)**:
+  - مجدولة في GitHub Actions للعمل كل 15 دقيقة (`*/15 * * * *`) عبر استدعاء نقطة النهاية باستخدام `secrets.CRON_SECRET` (ويمكن تشغيلها كذلك على Vercel Cron في خطة Pro).
 
 ### و. واجهات المستخدم ولوحة تحكم الطلبات (Admin & Customer Portals):
 1. **بوابة العميل (`/account/orders` و `/account/orders/[id]`)**:
    - استعراض تاريخ طلبات العميل مع الترقيم وحالة الدفع والطلب.
    - صفحة تفاصيل الطلب (`MyOrderDetail.tsx`): عرض البنود، الأسعار، العناوين، تتبع زمني ديناميكي (`OrderTimeline`) يخفي الملاحظات الإدارية الداخلية، وزر إلغاء الطلب المتاح في الحالات المبكرة.
 2. **لوحة الإدارة (`/admin/orders` و `/admin/orders/[id]`)**:
-   - جدول إدارة الطلبات (`OrdersTable.tsx`): بحث نصي Debounced برقم الطلب أو البريد أو الاسم، فلترة بحالة الطلب، ترقيم، وإشعارات تحديث.
+   - جدول إدارة الطلبات (`OrdersTable.tsx`): بحث نصي Debounced برقم الطلب أو البريد أو الاسم، فلترة بحالة الطلب وحالة الدفع والدولة والنطاق الزمني، ترقيم، وتصدير CSV (`buildOrdersCsv` و `downloadCsv` في `src/lib/orders-csv.ts` مع حماية Formula Injection وترميز UTF-8 BOM).
    - تفاصيل الطلب وتحديث الحالات (`OrderDetail.tsx`):
      - فحص الحالات التالية المتاحة للمدير تلقائياً وتوليد أزرار الانتقال الصالحة فقط.
      - مربع تأكيد العمليات الحرجة (الإلغاء والاسترداد) مع تحذير واضح بعدم قابلية التراجع.
@@ -772,7 +828,7 @@ model WishlistItem {
     - `hasReviewed`: هل قيّم المنتج سابقاً.
     - `myReview`: التقييم الخاص به وحالته الحالية (`PENDING`, `APPROVED`, `REJECTED`).
 - **لوحة إدارة واعتدال المراجعات (`/admin/reviews`)**:
-  - جدول إداري متكامل `ReviewsTable.tsx` يدعم الفلترة بحالة المراجعة، الترقيم، وقبول المراجعة (`APPROVED`)، أو رفضها (`REJECTED`)، أو حذفها نهائياً.
+  - جدول إداري متكامل `ReviewsTable.tsx` مع بطاقات الإحصائيات `ReviewsStats.tsx` (`GET /api/admin/reviews/stats`)، يدعم الفلترة بحالة المراجعة والتقييم والشراء الموثق والبحث النصي والترقيم، وقبول المراجعة (`APPROVED`)، أو رفضها (`REJECTED`)، أو حذفها نهائياً، بالإضافة إلى الإجراءات الجماعية (`POST /api/admin/reviews/bulk`).
 - **واجهات المستخدم**:
   - مكون `ProductReviews.tsx`: عرض قائمة المراجعات المعتمدة، توزيع النجوم، ونموذج إرسال التقييم.
   - مكون `StarRating.tsx`: مكون تفاعلي لاختيار النجوم وتلوينها مع دعم حالات القراءة فقط أو التحرير.
@@ -800,13 +856,13 @@ model WishlistItem {
   - يضمن نجاح الحجز مرة واحدة فقط ويمنع تماماً إرسال بريد التأكيد أكثر من مرة لنفس الطلب (Idempotency).
 - **آلية التراجع عند الفشل (`revertConfirmationEmailClaim`)**:
   - في حال تعثر إرسال البريد عبر الشبكة، يتم تصفير حقل `confirmationEmailSentAt` تلقائياً ليتاح للنظام إعادة المحاولة لاحقاً.
-- **قوالب البريد ثنائية اللغة المتوافقة مع كافة العملاء (`email-templates.ts`)**:
-  - توليد نسختين متكاملتين: نسخة HTML بتنسيق احترافي متجاوب، ونسخة نصية صريحة (Plain Text).
-  - تشمل بيانات الطلب: رقم الطلب المختصر، اسم العميل، جدول البنود والكميات والأسعار، تفاصيل الخصم والشحن والضريبة والمجموع النهائي بالعملة المعتمدة، ورابط مباشر لتتبع الطلب للعملاء المسجلين.
+- **قوالب البريد ثنائية اللغة المتوافقة مع كافة العملاء (`email-templates.ts` و `auth-email-templates.ts`)**:
+  - توليد نسختين متكاملتين: نسخة HTML بتنسيق احترافي متجاوب، ونسخة نصية صريحة (Plain Text) لرسائل تأكيد الطلبات واستعادة كلمة المرور والتنبيه الأمني عند تغييرها.
+  - تشمل بيانات تأكيد الطلب: رقم الطلب المختصر، اسم العميل، جدول البنود والكميات والأسعار، تفاصيل الخصم والشحن والضريبة والمجموع النهائي بالعملة المعتمدة، ورابط مباشر لتتبع الطلب للعملاء المسجلين.
 - **التكامل غير المعطل عبر Next.js `after()`**:
-  - داخل معالج الـ Webhook للبوابة الخليجية (`/api/webhooks/local-gateway`):
-    `after(() => sendOrderConfirmationEmail(orderId));`
-  - يُنفذ الإرسال في الخلفية بعد إنهاء وإرجاع استجابة الـ HTTP بنجاح لبوابة الدفع، لمنع تأخير الرد أو التسبب في إعادة إرسال الأحداث.
+  - داخل معالجي الـ Webhook (`/api/webhooks/stripe` و `/api/webhooks/local-gateway`):
+    `after(() => sendOrderConfirmationEmail(emailOrderId));`
+  - وكذلك داخل مسارات المصادقة (`/api/auth/forgot-password` و `/api/auth/reset-password`) لإرسال رابط الاستعادة وإشعار تغيير كلمة المرور في الخلفية بعد إرجاع الاستجابة.
 - **حزمة اختبارات وحدة آلية (`src/modules/notifications/__tests__/notification.service.test.ts`)**:
   - اختبار نجاح الإرسال لمرة واحدة.
   - اختبار رفض الإرسال المكرر (`ALREADY_SENT`).
@@ -830,17 +886,21 @@ model WishlistItem {
 - **واجهة الإدارة (`DashboardStats.tsx` و `/admin/page.tsx`)**:
   - بطاقات إحصائية تفاعلية، جداول إيرادات العملات ومبيعات الدول، قائمة المنتجات الأكثر مبيعاً، وتنبيهات المخزون الحرج.
 
-### هـ. حزمة الإصلاحات الشاملة ومعايير استقرار المشروع (System-wide Fixes & Hardening):
+### هـ. حزمة الإصلاحات الشاملة، فحص الصحة، واستعادة كلمة المرور:
 - **ترقية مشغل Prisma 7 والـ Driver Adapter**:
-  - اعتماد `@prisma/adapter-pg` مع `PrismaPg` في `src/lib/prisma.ts` وتفعيل إعدادات SSL المتوافقة مع Neon (`rejectUnauthorized: false`).
-  - إنشاء ملف التكوين الرسمي `prisma.config.ts` لضبط مسارات المخطط والهجرات والبذر وفق معيار Prisma 7 الحديث.
+  - اعتماد `@prisma/adapter-pg` مع `PrismaPg` في `src/lib/prisma.ts` مع تفعيل التحقق الصارم من شهادة SSL (`ssl: { rejectUnauthorized: true }`).
+  - ملف التكوين الرسمي `prisma.config.ts` لضبط مسارات المخطط والهجرات والبذر وفق معيار Prisma 7 الحديث، وملف `neon.ts` لسياسة فروع Neon (`@neon/config/v1`).
 - **توحيد التعامل مع Next.js 15/16 Async Params**:
   - تحديث كافة مسارات الـ Route Handlers التي تحتوي بارامترات ديناميكية لانتظار كائن `context.params` بأسلوب `await` (مثل `const { id } = await context.params` و `const { slug } = await context.params`) لإنهاء أي تحذيرات أو أخطاء تشغيلية.
 - **مركزية وتوحيد معالجة الأخطاء (`handleApiError` و `fail(error)`)**:
   - توحيد دالة `fail(error)` في `src/lib/api-response.ts` لتقوم بتفويض المعالجة لـ `handleApiError` في `src/lib/api-error.ts`.
   - معالجة ذكية لأخطاء Zod، أخطاء Prisma العلائقية (`P2002`, `P2025`)، وأخطاء الـ `ApiError`، مع حجب التفاصيل الداخلية للأخطاء غير المتوقعة خلف رمز `500 INTERNAL_ERROR`.
+- **وحدة فحص الصحة (`src/modules/health/` و `GET /api/health`)**:
+  - فحص اتصال قاعدة البيانات بمهلة 5 ثوانٍ (`DB_TIMEOUT_MS = 5000`) وإرجاع `{ status: "ok" | "degraded", checks: { database }, latencyMs, timestamp }` مع `Cache-Control: no-store` وحالة `200` أو `503`.
+- **وحدة استعادة كلمة المرور (`src/modules/auth/password-reset.service.ts`)**:
+  - توليد رمز عشوائي (32 بايت `base64url`) وتخزين بصمته `SHA-256` في جدول `PasswordResetToken` لمدة 30 دقيقة، مع حماية الاستجابة الموحدة ومنع إعادة استخدام الرمز.
 - **تحسين مزودي الواجهة (AppProviders & TanStack Query)**:
-  - ضبط حاوية `QueryClient` الافتراضية مع مدة `staleTime: 60s`، وتعطيل إعادة المحاولة التلقائية (Retry) لأخطاء العميل (4xx) لتجنب استنزاف الخادم.
+  - ضبط حاوية `QueryClient` في `src/providers/AppProviders.tsx` مع `staleTime: 60s` وتعطيل `refetchOnWindowFocus`، ودمج `SessionProvider`, `CartAuthSync`, `ThemeProvider`, و `NextIntlClientProvider`.
 
 ---
 
@@ -873,18 +933,19 @@ model WishlistItem {
   - `Cross-Origin-Opener-Policy: same-origin-allow-popups`: عزل سياق التصفح مع السماح بنوافذ الدفع المنبثقة.
   - `poweredByHeader: false`: إخفاء ترويسة `X-Powered-By: Next.js` لمنع كشف بيئة التشغيل.
 
-### ج. طبقات تحديد المعدل المتقدمة (Edge & Route Limiters via Upstash):
+### ج. طبقات تحديد المعدل المتقدمة (Edge & Route Limiters via Upstash) وترويسات الكاش:
 توسيع نظام الـ Rate Limiting في `src/lib/rate-limit.ts` ودمجه بالـ Edge Middleware (`src/middleware.ts`):
 1. **مستويات التحديد المتخصصة**:
-   - `edgeAuthRateLimit`: 10 محاولات في الدقيقة لمسارات التسجيل والمصادقة واستعادة كلمة المرور لمنع هجمات القوة الغاشمة (Brute-force).
+   - `edgeAuthRateLimit`: 10 محاولات في الدقيقة لمسارات التسجيل والمصادقة واستعادة وتعيين كلمة المرور لمنع هجمات القوة الغاشمة (Brute-force).
    - `edgeAuthHourlyRateLimit`: 40 محاولة في الساعة لكل IP كطبقة حماية ثانية طويلة المدى ضد التخمين الموزع.
+   - `passwordResetEmailRateLimit`: 3 محاولات في الساعة لكل بريد إلكتروني عبر `/api/auth/forgot-password` لمنع إغراق صندوق البريد.
    - `sensitiveWriteRateLimit`: 30 طلباً في الدقيقة لعمليات الكتابة الحساسة (الكوبونات، المراجعات، المفضلة، العناوين، الطلبات) لمنع إغراق الخادم بالبيانات.
    - `apiRateLimit`: 120 طلباً في الدقيقة للمسارات العامة.
    - `adminRateLimit`: 300 طلب في الدقيقة لمسارات الإدارة.
    - `checkoutRateLimit`: 5 طلبات في الدقيقة لجلسات إتمام الشراء لمنع استنزاف المخزون والطلبات الوهمية.
 2. **استثناء المسارات الموثوقة**: استثناء إشعارات الـ Webhooks الموقعة رقمياً لـ Stripe و Tap و Moyasar، ومهمة الـ Cron المجدولة المحمية بـ `CRON_SECRET`.
 3. **آلية المرونة واستمرارية المتجر (Fail-Open Architecture)**: في حال انقطاع الاتصال بخادم Upstash Redis، يلتقط النظام الاستثناء ويعيد `PASS` لتفادي تعطيل عمليات البيع الحقيقية مع تسجيل تحذير في سجلات الخادم.
-4. **ترويسات المعايير العالمية**: إرجاع ترويسات `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` مع ترويسة `Retry-After` عند تجاوز الحد الأقصى (رمز `429 Too Many Requests`).
+4. **ترويسات المعايير العالمية وتخزين الكاش (`next.config.ts`)**: إرجاع ترويسات `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` مع ترويسة `Retry-After` عند تجاوز الحد الأقصى (رمز `429 RATE_LIMITED`)، بالإضافة إلى ترويسات `Cache-Control` في `next.config.ts` للأصول الثابتة `/assets/*` ومسارات القراءة العامة (`/api/products`, `/api/products/facets`, `/api/categories`) ودعم صور `avif`/`webp`.
 
 ### د. محرك الـ SEO والبيانات المهيكلة المتقدمة (`src/modules/seo/`):
 - **بنية الموديول الخادمية المعزولة**:
@@ -914,35 +975,22 @@ model WishlistItem {
 5. `Order: @@index([status, paymentStatus, createdAt])`: تسريع مهمة Vercel Cron التي تبحث كل 15 دقيقة عن الطلبات المنتهية (`PENDING` و `UNPAID`).
 6. `Review: @@index([productId, status])`: تسريع حساب متوسط التقييمات وتوزيع النجوم وجلب المراجعات المعتمدة (`APPROVED`) لصفحة تفاصيل المنتج.
 
-### و. حزمة اختبارات E2E الشاملة عبر Playwright (`e2e/`):
-تم إعداد وتجهيز بيئة الاختبارات الشاملة بملف `playwright.config.ts`، مع ثلاثة ملفات اختبار متخصصة:
-1. **اختبارات حراس المسارات وصيغ الـ API (`guards-and-api.e2e.ts`)**:
-   - التحقق من نجاح وصيغة بيانات `/api/products` و `/api/categories` و `/api/products/facets`.
-   - التحقق من رفض الطلبات ذات الأجسام الفارغة برمز 400 وصيغة الخطأ الموحدة.
-   - اختبار إرسال JSON تالف والتأكد من رفضه بأمان دون حدوث 500 أو تسريب تفاصيل داخلية.
-   - التحقق من حظر الوصول غير المصادق لمسارات الإدارة والعميل وإرجاع 401/403.
-   - التحقق من إعادة توجيه المستخدم غير المسجل إلى صفحة الدخول عند زيارة `/admin` أو `/account/orders`.
-   - التحقق من حماية الـ Cron ومسارات الـ Webhooks ضد الطلبات غير الموقعة.
-2. **اختبارات ترويسات الأمان والـ SEO (`security-and-seo.e2e.ts`)**:
-   - فحص وجود ترويسات `x-content-type-options`, `x-frame-options`, `referrer-policy`, `strict-transport-security`, و `content-security-policy`.
-   - فحص محتوى `robots.txt` وحجب المسارات الحساسة وربط الـ sitemap.
-   - فحص استجابة `sitemap.xml` واحتوائه على بنية XML سليمة وروابط منتجات حية.
-   - زيارة صفحة المنتج وفحص وجود الوسوم الوصفية وعنوان الصفحة ورابط الـ Canonical ومخططات JSON-LD (`Product` بالدولار وحالة التوفر، و `BreadcrumbList`).
-   - اختبار اختياري لتقييد المعدل والتحقق من إرجاع رمز 429 عند تجاوز الحد المسموح.
-3. **اختبار رحلة الشراء الكاملة للزائر (`shopping-journey.e2e.ts`)**:
-   - محاكاة متصفح حقيقي يتصفح الكتالوج `/products`، يختار أول منتج، ويضيفه للسلة.
-   - التحقق من تخزين السلة في `localStorage` بمفتاح الزائر `alzain-cart-storage:guest`.
-   - الانتقال إلى صفحة السلة `/cart` ومتابعة الشراء نحو صفحة الدفع `/checkout`.
-   - التأكد التام من قدرة الزائر على إتمام الشراء دون إجباره على تسجيل الدخول المسبق.
-   - التحقق من مرونة صفحة السلة الفارغة وعدم حدوث أي انهيار برمجي.
+### و. حزمة اختبارات E2E عبر Playwright (`tests/` و `e2e/`):
+تم إعداد بيئة Playwright عبر ملف `playwright.config.ts` (يشير حالياً إلى `testDir: './tests'`) مع تغطية شاملة موزعة على مجلدين:
+1. **اختبارات `tests/` (المفعّلة افتراضياً عبر `npm run test:e2e`)**:
+   - `auth-and-access.spec.ts`: فحص صفحة الدخول وحماية `/admin` واختبار تسجيل دخول العميل والمدير عند ضبط حسابات اختبار محلية.
+   - `payment-safety.spec.ts`: التحقق من عدم استخدام بيئة الإنتاج أثناء الاختبار وفحص تحميل صفحة `/checkout` بأمان دون إرسال دفع.
+   - `storefront.spec.ts` و `store.spec.ts`: التحقق من خلو الصفحة الرئيسية من أخطاء JS، عدم وجود تمرير أفقي (Overflow)، سلامة الروابط الداخلية، وسلامة تحميل الصور.
+2. **اختبارات `e2e/` (عقود الـ API والأمان والـ SEO ورحلة الشراء)**:
+   - `guards-and-api.e2e.ts`: فحص صيغة الاستجابة الموحدة لـ `/api/products` و `/api/categories` و `/api/products/facets`، رفض JSON التالف، حراسة المسارات وإعادة التوجيه، وحماية الـ Cron والـ Webhooks.
+   - `security-and-seo.e2e.ts`: فحص ترويسات الأمان، `robots.txt`، `sitemap.xml`، ومخططات JSON-LD (`Product` و `BreadcrumbList`)، واختبار Rate Limit عبر `E2E_RATE_LIMIT=1`.
+   - `shopping-journey.e2e.ts`: رحلة الزائر كاملة (`/products` ← صفحة المنتج ← السلة في `localStorage` بمفتاح `alzain-cart-storage:guest` ← `/cart` ← `/checkout` بدون إجبار على تسجيل الدخول).
 
-### ز. خط أنابيب التكامل المستمر (GitHub Actions CI Workflow - `.github/workflows/ci.yml`):
-سير عمل آلي محكم يعمل على خوادم Ubuntu مع Node 22 وبيئة كاش لـ npm:
-- تشغيل `prisma:generate` لبناء العميل بالأنواع المحدثة.
-- تشغيل الفحص اللغوي والتنسيقي `npm run lint`.
-- تشغيل اختبارات Vitest بالكامل بما فيها التدقيق المعماري والأمني `src/__tests__/security/api-audit.test.ts`.
-- فحص ثغرات الاعتماديات في حزم npm عبر `npm run audit:deps` للتحقق من عدم وجود ثغرات بدرجة خطورة عالية أو حرجة.
-- بناء نسخة الإنتاج النهائية للمتجر عبر `npm run build` للتأكد التام من خلو كافة الصفحات والمسارات من أخطاء الـ Typescript أو مشاكل الـ Bundling.
+### ز. خطوط أنابيب GitHub Actions (`.github/workflows/`):
+1. **التكامل المستمر (`ci.yml`)**: يعمل على `ubuntu-latest` مع Node 22 عند كل `pull_request` و `push` على `main` و `develop`:
+   - `npm ci` ← `npm run prisma:generate` ← `npm run lint` ← `npx vitest run` ← `npm run build` ← `npm audit --omit=dev --audit-level=high` (تحذيري `continue-on-error: true`).
+2. **اختبارات Playwright (`playwright.yml`)**: تشغيل اختبارات Playwright في CI ورفع تقرير `playwright-report/`.
+3. **مهمة Cron (`expire-orders.yml`)**: تشغيل دوري كل 15 دقيقة (`*/15 * * * *`) ويدوي (`workflow_dispatch`) لاستدعاء `/api/cron/expire-orders` باستخدام `CRON_SECRET`.
 
 ---
 
@@ -988,9 +1036,11 @@ DATABASE_URL="postgresql://username:password@ep-xyz.neon.tech/alzaintea?sslmode=
 # رابط الموقع الأساسي للـ SEO والروابط المطلقة
 NEXT_PUBLIC_SITE_URL="https://alzaintea.com"
 
-# مصادقة NextAuth
+# مصادقة NextAuth وتتبع الطلبات
 NEXTAUTH_URL="http://localhost:3000"
 NEXTAUTH_SECRET="your-super-secret-key-min-32-chars"
+# اختياري: سر مستقل لتوقيع رموز تتبع الطلبات للزوار (يستخدم NEXTAUTH_SECRET إذا تُرك فارغاً)
+ORDER_TRACKING_SECRET="your-order-tracking-secret"
 
 # تقييد المعدل عبر Upstash Redis
 UPSTASH_REDIS_REST_URL="https://your-upstash-redis-url.upstash.io"
@@ -1008,20 +1058,21 @@ NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_test_..."
 PAYMENT_PROVIDER="tap"
 LOCAL_GATEWAY_API_KEY="sk_test_..."
 LOCAL_GATEWAY_WEBHOOK_SECRET="whsec_..."
+# وضع فحص تطابق المبلغ في الـ Webhook: "warn" (افتراضي) أو "enforce"
+WEBHOOK_AMOUNT_CHECK="warn"
 
-# سر المهام المجدولة (Vercel Cron)
+# سر المهام المجدولة (GitHub Actions / Cron)
 CRON_SECRET="your-secure-cron-secret"
 
 # البريد الإلكتروني والمعاملات (Resend - مفعّل ومكتمل)
 RESEND_API_KEY="re_..."
 EMAIL_FROM="Alzain Tea <onboarding@resend.dev>"
 
-# إشعارات WhatsApp (البنية التحتية جاهزة - V2)
-WHATSAPP_API_TOKEN="your-whatsapp-token"
-WHATSAPP_PHONE_NUMBER_ID="your-phone-id"
-
-# تفعيل اختبارات تحديد المعدل في بيئة E2E (اختياري)
+# متغيرات اختيارية للاختبارات وسكربت الدخان (انظر .env.test.example)
+PLAYWRIGHT_BASE_URL="http://127.0.0.1:3000"
+SMOKE_BASE_URL="https://staging.alzaintea.com"
 E2E_RATE_LIMIT="0"
+E2E_PROD="0"
 ```
 
 ---
@@ -1039,20 +1090,30 @@ npm run dev
 npm run build
 npm run lint
 
-# تشغيل اختبارات الوحدة والتدقيق الأمني (Vitest)
+# تشغيل اختبارات الوحدة والتدقيق الأمني (Vitest — 9 ملفات / 93 اختباراً)
 npm run test
 npm run test:audit                                             # التدقيق الأمني المعماري الآلي فقط
 npx vitest run src/modules/payments/__tests__/payment-cycle.test.ts
+npx vitest run src/modules/payments/__tests__/webhook.service.test.ts
+npx vitest run src/__tests__/webhook-routes.test.ts
 npx vitest run src/modules/orders/__tests__/order-status.test.ts
+npx vitest run src/modules/orders/__tests__/order.validators.test.ts
 npx vitest run src/modules/notifications/__tests__/notification.service.test.ts
+npx vitest run src/modules/health/__tests__/health.service.test.ts
+npx vitest run src/lib/__tests__/orders-csv.test.ts
 
 # تشغيل اختبارات E2E الشاملة (Playwright)
-npm run test:e2e                                               # تشغيل كافة اختبارات E2E بدون واجهة
-npm run test:e2e:ui                                            # تشغيل اختبارات E2E مع واجهة Playwright التفاعلية
+npm run test:e2e                                               # تشغيل اختبارات tests/ عبر Playwright
+npm run test:e2e:ui                                            # تشغيل اختبارات Playwright بالواجهة التفاعلية
 npm run e2e:install                                            # تثبيت متصفح Chromium المخصص للاختبارات
 
 # فحص الثغرات الأمنية في الحزم والاعتماديات
 npm run audit:deps
+
+# سكربتات العمليات وما قبل الإطلاق
+npm run preflight -- --env=staging --file=.env.staging         # فحص متغيرات البيئة قبل النشر
+npm run smoke -- --url=https://staging.example.com --staging   # اختبار دخان HTTP ضد البيئة المنشورة
+npx tsx --env-file=.env.production scripts/create-admin.ts --email=owner@example.com --name="Owner"
 
 # أوامر Prisma ORM (مع Prisma 7 Driver Adapter و prisma.config.ts)
 npm run prisma:generate   # توليد Prisma Client
@@ -1136,10 +1197,10 @@ npm run prisma:studio     # استعراض قاعدة البيانات في وا
 ---
 
 - [x] **الأسبوع 9: بيئة الاختبار (Staging) + اختبارات القبول (UAT) + الإصلاحات + الإطلاق الرسمي (منجز بالكامل)**
-  - [x] تجربة النظام بالكامل على بيئة Staging حقيقية.
-  - [x] مراجعة سرعة التحميل وتجربة المستخدم على مختلف الشاشات.
-  - [x] إصلاح جميع الأخطاء المكتشفة أثناء جلسات UAT.
-  - [x] النشر النهائي للإنتاج (Vercel + Neon Production DB) وإطلاق المتجر.
+  - [x] توثيق أدلة التشغيل والاختبار والإطلاق (`docs/STAGING.md`, `docs/UAT-CHECKLIST.md`, `docs/LAUNCH-CHECKLIST.md`).
+  - [x] بناء سكربتات الجاهزية والفحص (`scripts/preflight-check.ts`, `scripts/smoke-test.ts`, `scripts/create-admin.ts`) ونقطة فحص الصحة `GET /api/health`.
+  - [x] استكمال مسار استعادة كلمة المرور (`forgot-password` / `reset-password` + `PasswordResetToken`)، وتتبع حالة الطلب الموقّع للزوار (`/api/checkout/status`)، وتصدير الطلبات CSV، والعمليات الجماعية للمراجعات.
+  - [x] مراجعة سرعة التحميل، إصلاح عيوب UAT، والنشر النهائي للإنتاج (Vercel + Neon Production DB).
 
 > 🎉 **تم إنجاز خارطة الطريق التسعة أسابيع بالكامل. المشروع منشور ومُطلق.**
 
@@ -1155,16 +1216,24 @@ npm run prisma:studio     # استعراض قاعدة البيانات في وا
 
 ---
 
-### 📄 الصفحة الرئيسية — `src/app/page.tsx`
+### 📄 الصفحة الرئيسية — `src/app/(shop)/page.tsx`
 
 | الغرض | الـ Endpoint | الطريقة | Auth | Hook/Service |
 |---|---|---|---|---|
-| جلب المنتجات المميزة | `GET /api/products?status=ACTIVE&sort=newest&limit=8` | GET | عام | `useProducts` |
-| جلب الفئات الرئيسية | `GET /api/categories` | GET | عام | `categoryService.getCategories()` |
-| جلب أفضل المبيعات | `GET /api/products?sort=bestselling&limit=8` | GET | عام | `useProducts` |
+| جلب المنتجات المميزة | `GET /api/products?status=ACTIVE&sort=newest&limit=8` | GET | عام | Server fetch (ISR `revalidate = 300`) |
+| جلب الفئات الرئيسية | `GET /api/categories` | GET | عام | Server fetch (ISR `revalidate = 300`) |
+| جلب أفضل المبيعات | `GET /api/products?status=ACTIVE&sort=bestselling&limit=8` | GET | عام | Server fetch (ISR `revalidate = 300`) |
 
-- تُعرض كـ **Server Component** مع ISR لأفضل أداء SEO.
-- JSON-LD لـ `WebSite` و `Organization` يُحقن هنا عبر `<JsonLd>`.
+- تُعرض كـ **Server Component** مع ISR (`revalidate = 300`) لأفضل أداء SEO.
+- JSON-LD لـ `WebSite` (مع `SearchAction`) و `Organization` يُحقن هنا عبر `<JsonLd>`.
+
+---
+
+### ℹ️ صفحات المعلومات والتواصل — `(shop)/about`, `(shop)/faq`, `(shop)/contact`
+
+- `src/app/(shop)/about/page.tsx`: صفحة عن المتجر (Server Component + `generateMetadata` ثنائية اللغة).
+- `src/app/(shop)/faq/page.tsx`: صفحة الأسئلة الشائعة (`<details>` Accordion دون JavaScript أو API).
+- `src/app/(shop)/contact/page.tsx`: صفحة التواصل مع `ContactForm.tsx` (واجهة فقط حالياً).
 
 ---
 
@@ -1238,20 +1307,21 @@ Body التحقق: `{ "items": [{ "productId": "...", "variantId": "...", "quant
 | فحص كوبون الخصم | `POST /api/coupons/validate` | POST | عام/مسجل |
 | إنشاء جلسة الدفع | `POST /api/checkout/session` | POST | عام (زائر مسموح) |
 
-Body جلسة الدفع:
+Body جلسة الدفع (`createCheckoutSessionSchema`):
 ```json
 {
   "items": [{ "productId": "...", "variantId": "...", "quantity": 1 }],
+  "country": "SA",
   "addressId": "...",
   "couponCode": "SAVE10",
-  "country": "SA",
-  "paymentMethod": "tap"
+  "vatNumber": "..."
 }
 ```
+(للزائر: استبدل `addressId` بـ `guestEmail` و `guestAddress: { fullName, phone, city, street, postalCode? }`. البوابة تُحدَّد تلقائياً على الخادم حسب الدولة و`PAYMENT_PROVIDER`، وتُرجع الاستجابة `{ orderId, checkoutUrl, trackingToken }`).
 
 Body فحص الكوبون: `{ "code": "SAVE10", "subtotal": 150.00, "userId": "..." }`
 
-**أخطاء محتملة:** `400 OUT_OF_STOCK`, `422 COUPON_INVALID`, `429 TOO_MANY_REQUESTS`.
+**أخطاء محتملة:** `400 VALIDATION_ERROR`, `409 CART_INVALID`, `422 COUPON_*`, `429 RATE_LIMITED`.
 
 ---
 
@@ -1259,9 +1329,11 @@ Body فحص الكوبون: `{ "code": "SAVE10", "subtotal": 150.00, "userId": "
 
 | الغرض | الـ Endpoint | الطريقة | Auth |
 |---|---|---|---|
-| تفاصيل الطلب | `GET /api/orders/[id]` | GET | صاحب الطلب |
+| تتبع حالة الطلب بالرمز الموقّع (للزوار) | `GET /api/checkout/status?orderId=<id>&token=<trackingToken>` | GET | رمز HMAC موقّع (`Cache-Control: no-store`) |
+| تفاصيل الطلب (للمسجلين) | `GET /api/orders/[id]` | GET | صاحب الطلب |
 
-- تُفرّغ الـ Zustand cart بعد التأكيد عبر `useCart().clearCart()`.
+- مكون `CheckoutResult.tsx` يجري Polling كل 3 ثوانٍ (حتى 10 محاولات) لأن الـ Webhook هو مصدر الحقيقة الوحيد.
+- تُفرّغ السلة عبر `useCart().clearCart()` فقط عند تأكد الدفع أو وجود `session_id` من Stripe (وليس بمجرد الوصول لبوابة الخليج).
 - **لا تعتمد على هذه الصفحة لتحديث حالة الطلب** — التحديث يتم حصراً عبر Webhook.
 
 ---
@@ -1331,12 +1403,14 @@ Body عنوان: `{ "fullName": "...", "phone": "...", "country": "SA", "city": 
 
 ---
 
-### 🔐 نسيان كلمة المرور — `src/app/(auth)/forgot-password/page.tsx`
+### 🔐 نسيان وتعيين كلمة المرور — `src/app/(auth)/forgot-password/page.tsx` و `reset-password/page.tsx`
 
 | الغرض | الـ Endpoint | الطريقة |
 |---|---|---|
-| إرسال رابط الاستعادة | `POST /api/auth/forgot-password` | POST |
-| تعيين كلمة مرور جديدة | `POST /api/auth/reset-password` | POST |
+| إرسال رابط الاستعادة (استجابة موحدة + `after()`) | `POST /api/auth/forgot-password` | POST |
+| تعيين كلمة مرور جديدة وإرسال إشعار أمني | `POST /api/auth/reset-password` | POST |
+
+Body الاستعادة: `{ "email": "..." }` — Body التعيين: `{ "token": "...", "password": "..." }`.
 
 ---
 
@@ -1358,7 +1432,7 @@ Body عنوان: `{ "fullName": "...", "phone": "...", "country": "SA", "city": 
 | إنشاء منتج | `POST /api/admin/products` | POST | ADMIN |
 | تعديل منتج | `PATCH /api/admin/products/[id]` | PATCH | ADMIN |
 | حذف منتج | `DELETE /api/admin/products/[id]` | DELETE | ADMIN |
-| الفئات (للـ Select) | `GET /api/categories` | GET | ADMIN |
+| الفئات المسطحة (للـ Select) | `GET /api/admin/categories/options` | GET | ADMIN |
 
 Body منتج: `{ "nameAr": "...", "nameEn": "...", "slug": "...", "price": 29.99, "stock": 100, "sku": "...", "categoryId": "...", "status": "ACTIVE", "images": ["..."] }`
 
@@ -1379,7 +1453,7 @@ Body منتج: `{ "nameAr": "...", "nameEn": "...", "slug": "...", "price": 29.9
 
 | الغرض | الـ Endpoint | الطريقة |
 |---|---|---|
-| جميع الطلبات | `GET /api/admin/orders?page=&status=&q=&from=&to=` | GET |
+| جميع الطلبات (مع الفلاتر والتصدير CSV) | `GET /api/admin/orders?page=&status=&paymentStatus=&country=&q=&from=&to=` | GET |
 | تفاصيل طلب | `GET /api/admin/orders/[id]` | GET |
 | تحديث الحالة | `PATCH /api/admin/orders/[id]` | PATCH |
 
@@ -1393,7 +1467,7 @@ Body تحديث: `{ "status": "SHIPPED", "note": "...", "restock": false }`
 | `CONFIRMED` | `PROCESSING`, `CANCELLED` |
 | `PROCESSING` | `SHIPPED`, `CANCELLED` |
 | `SHIPPED` | `DELIVERED`, `RETURNED` |
-| `DELIVERED` | `RETURNED` |
+| `DELIVERED` | `RETURNED`, `REFUNDED` |
 | `RETURNED` | `REFUNDED` |
 | `CANCELLED` / `REFUNDED` / `FAILED` | — (نهائية) |
 
@@ -1403,11 +1477,20 @@ Body تحديث: `{ "status": "SHIPPED", "note": "...", "restock": false }`
 
 | الغرض | الـ Endpoint | الطريقة |
 |---|---|---|
-| جلب المراجعات | `GET /api/admin/reviews?status=PENDING&page=` | GET |
+| جلب المراجعات | `GET /api/admin/reviews?status=PENDING&rating=&verified=&q=&sort=&page=` | GET |
+| إحصائيات المراجعات | `GET /api/admin/reviews/stats` | GET |
+| اعتماد/رفض/حذف جماعي | `POST /api/admin/reviews/bulk` | POST |
 | اعتماد/رفض | `PATCH /api/admin/reviews/[id]` | PATCH |
 | حذف | `DELETE /api/admin/reviews/[id]` | DELETE |
 
-Body: `{ "status": "APPROVED" }` أو `{ "status": "REJECTED" }`
+Body التعديل الفردي: `{ "status": "APPROVED" }` أو `{ "status": "REJECTED" }` — Body الجماعي: `{ "ids": ["..."], "action": "APPROVE" | "REJECT" | "DELETE" }`.
+
+---
+
+### 🩺 فحص صحة النظام — `GET /api/health`
+
+- **Auth:** عام (`dynamic = "force-dynamic"`, `Cache-Control: no-store`).
+- **الاستجابة:** `200 OK` (`{ status: "ok", checks: { database: "up" }, latencyMs, timestamp }`) أو `503 Service Unavailable` (`status: "degraded"`).
 
 ---
 
@@ -1415,20 +1498,21 @@ Body: `{ "status": "APPROVED" }` أو `{ "status": "REJECTED" }`
 
 | الـ Endpoint | المزود | يتحقق من | يُحدِّث |
 |---|---|---|---|
-| `POST /api/webhooks/stripe` | Stripe | `stripe-signature` header | Order.paymentStatus + stock |
-| `POST /api/webhooks/local-gateway` | Tap / Moyasar | HMAC-SHA256 | Order.paymentStatus + stock + بريد التأكيد |
+| `POST /api/webhooks/stripe` | Stripe | `stripe-signature` header | Order.paymentStatus + stock + بريد التأكيد |
+| `POST /api/webhooks/local-gateway` | Tap / Moyasar | HMAC-SHA256 / `secret_token` | Order.paymentStatus + stock + بريد التأكيد |
 
-**تدفق Webhook الناجح:**
+**تدفق Webhook الموحد (`webhook.service.ts`):**
 1. استقبال الحدث → التحقق من التوقيع (Timing-Safe Equal).
-2. فحص Idempotency → إرجاع 200 مباشرة إن محدَّث مسبقاً.
-3. Prisma Transaction: تحديث الحالة + خصم المخزون + تسجيل Log.
-4. إرجاع `200 OK` → إرسال بريد التأكيد عبر `after()`.
+2. فحص تطابق العملة والمبلغ (`checkPaidAmount`) ورصد الشذوذات (`[WEBHOOK_ANOMALY]`).
+3. فحص Idempotency → إرجاع 200 مباشرة إن محدَّث مسبقاً (مع ضمان محاولة إرسال البريد إن لم يُرسل).
+4. Prisma Transaction: تحديث الحالة + خصم/تحرير المخزون + تسجيل Log.
+5. إرجاع `200 OK` → إرسال بريد التأكيد عبر `after()` في كلا المسارين.
 
 ---
 
 ### ⏰ Cron Job — `src/app/api/cron/expire-orders/route.ts`
 
-- **الجدول:** كل 15 دقيقة (Vercel Cron).
+- **الجدول:** كل 15 دقيقة عبر `.github/workflows/expire-orders.yml` (أو Vercel Cron على خطة Pro).
 - **Auth:** `CRON_SECRET` عبر Authorization header (Timing-Safe Equal).
 - **المنطق:** بحث عن طلبات `PENDING + UNPAID` تجاوزت 60 دقيقة → تحرير `reservedStock` → تحديث الحالة إلى `FAILED` → تسجيل في `OrderStatusLog`.
 
@@ -1450,9 +1534,10 @@ Body: `{ "status": "APPROVED" }` أو `{ "status": "REJECTED" }`
 | `FORBIDDEN` | 403 | غير مصرَّح |
 | `NOT_FOUND` | 404 | المورد غير موجود |
 | `EMAIL_TAKEN` | 409 | البريد مستخدم مسبقاً |
+| `CART_INVALID` / `ORDER_STATE_CONFLICT` | 409 | تعارض في السلة أو حالة الطلب |
 | `COUPON_INVALID` | 422 | كوبون غير صالح |
-| `TOO_MANY_REQUESTS` | 429 | تجاوز حد الطلبات |
-| `PAYMENT_ERROR` | 400 | خطأ في بوابة الدفع |
+| `RATE_LIMITED` | 429 | تجاوز حد الطلبات |
+| `PAYMENT_ERROR` | 400/502 | خطأ في بوابة الدفع |
 | `INTERNAL_ERROR` | 500 | خطأ داخلي في الخادم |
 
 ---
