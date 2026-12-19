@@ -13,6 +13,21 @@ export async function POST(req: NextRequest) {
   try {
     const rawBody = await req.text(); // الجسم الخام ضروري لحساب التوقيع
     const event = verifyWebhookOrReject("stripe", rawBody, req.headers);
+    const stripeEvent = event.raw as { type?: string; data?: { object?: { payment_method?: string | { id: string } | null; metadata?: { userId?: string; savePaymentMethod?: string; purpose?: string } } } };
+    const object = stripeEvent.data?.object;
+    const userId = object?.metadata?.userId;
+    const pm = typeof object?.payment_method === "string" ? object.payment_method : object?.payment_method?.id;
+    if ((stripeEvent.type === "setup_intent.succeeded" && object?.metadata?.purpose === "saved_card_setup") ||
+        (stripeEvent.type === "payment_intent.succeeded" && object?.metadata?.savePaymentMethod === "true")) {
+      if (userId && pm) {
+        try { const { syncSavedPaymentMethod } = await import("@/modules/payments/stripe-customer.service"); await syncSavedPaymentMethod(userId, pm); }
+        catch (error) {
+          if (stripeEvent.type === "setup_intent.succeeded") throw error;
+          // Do not block a verified successful charge because card metadata could not sync.
+          console.error("[stripe] saved card sync failed after payment", error);
+        }
+      }
+    }
     const result = await handlePaymentEvent("stripe", "Stripe", event);
 
     const emailOrderId = result.confirmationEmailOrderId;

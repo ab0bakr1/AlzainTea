@@ -8,6 +8,7 @@ import crypto from "crypto";
 vi.mock("@/lib/stripe", () => ({
   stripe: {
     checkout: { sessions: { create: vi.fn(), retrieve: vi.fn(), list: vi.fn() } },
+    paymentIntents: { retrieve: vi.fn(), create: vi.fn(), update: vi.fn() },
     webhooks: { constructEvent: vi.fn() },
     refunds: { create: vi.fn() },
   },
@@ -323,6 +324,26 @@ describe("stripe.provider — verifyWebhook / createSession", () => {
     });
     const e = stripeProvider.verifyWebhook("{}", headers());
     expect(e).toMatchObject({ type: "PAID", orderId: "o1", providerRef: "cs_1", amountInMinorUnits: 2500, currency: "USD" });
+  });
+
+  it("payment_intent.succeeded ← PAID مع ربط الطلب ومطابقة المبلغ", async () => {
+    const { stripe, stripeProvider } = await load();
+    stripe.webhooks.constructEvent.mockReturnValue({
+      id: "evt_pi_1", type: "payment_intent.succeeded",
+      data: { object: { id: "pi_1", amount: 2450, amount_received: 2450, currency: "usd", metadata: { orderId: "o1" } } },
+    });
+    expect(stripeProvider.verifyWebhook("{}", headers())).toMatchObject({
+      type: "PAID", orderId: "o1", providerRef: "pi_1", amountInMinorUnits: 2450, currency: "USD",
+    });
+  });
+
+  it("payment_intent.payment_failed ← UNKNOWN حتى يستطيع العميل إعادة المحاولة", async () => {
+    const { stripe, stripeProvider } = await load();
+    stripe.webhooks.constructEvent.mockReturnValue({
+      id: "evt_pi_failed", type: "payment_intent.payment_failed",
+      data: { object: { id: "pi_2", metadata: { orderId: "o1" } } },
+    });
+    expect(stripeProvider.verifyWebhook("{}", headers())).toMatchObject({ type: "UNKNOWN", orderId: "o1" });
   });
 
   it("checkout.session.completed بحالة unpaid ← UNKNOWN (لا يؤكد الطلب)", async () => {
