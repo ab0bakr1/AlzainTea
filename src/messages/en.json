@@ -392,6 +392,11 @@
     },
     "stepsLabel": "Checkout steps",
     "guestPrompt": "Have an account? <login>Sign in</login> to use your saved addresses, or continue as a guest.",
+    "loginRequired": {
+      "title": "Sign in to checkout",
+      "text": "An account is required to place an order so we can save your address and track your order. Your cart is saved.",
+      "button": "Sign in"
+    },
     "reviewTitle": "Review your order",
     "pay": "Pay {amount}",
     "redirecting": "Redirecting to payment…",
@@ -434,8 +439,10 @@
       "subtotal": "Subtotal",
       "discount": "Discount",
       "shipping": "Shipping",
+      "tax": "VAT",
+      "total": "Total",
       "totalBeforeTax": "Total before tax",
-      "vatNote": "VAT is added based on the shipping country. The final amount in {currency} is shown on the secure payment page.",
+      "vatNote": "VAT is calculated by the shipping country. The amount shown in {currency} is the final amount you will pay.",
       "itemFallback": "Product"
     },
     "address": {

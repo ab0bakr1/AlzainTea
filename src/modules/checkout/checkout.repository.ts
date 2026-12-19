@@ -30,25 +30,34 @@ export interface CreateOrderData {
  */
 export async function createOrderWithStockReservation(data: CreateOrderData) {
   return prisma.$transaction(async (tx) => {
-    for (const item of data.items) {
+    // ترتيب ثابت لتفادي Deadlocks بين معاملات متزامنة (نفس نهج markOrderPaid)
+    const reservations = [...data.items].sort((a, b) =>
+      `${a.productId}:${a.variantId ?? ""}`.localeCompare(`${b.productId}:${b.variantId ?? ""}`)
+    );
+
+    // الحجز بتحديث شرطي ذري (الفحص والكتابة في جملة SQL واحدة) — لا قراءة ثم كتابة،
+    // فلا يستطيع طلبان متزامنان حجز آخر قطعة معاً (Read Committed لا يمنع ذلك بالقراءة المنفصلة).
+    for (const item of reservations) {
       if (item.variantId) {
-        const variant = await tx.productVariant.findUnique({ where: { id: item.variantId } });
-        if (!variant || variant.stock < item.quantity) {
-          throw new ApiError("OUT_OF_STOCK", "أحد المتغيرات المطلوبة غير متوفر بالكمية الكافية", 409);
-        }
-        await tx.productVariant.update({
-          where: { id: item.variantId },
+        const r = await tx.productVariant.updateMany({
+          where: { id: item.variantId, productId: item.productId, stock: { gte: item.quantity } },
           data: { stock: { decrement: item.quantity } },
         });
+        if (r.count === 0) {
+          throw new ApiError("OUT_OF_STOCK", "أحد المتغيرات المطلوبة غير متوفر بالكمية الكافية", 409);
+        }
       } else {
-        const product = await tx.product.findUnique({ where: { id: item.productId } });
-        if (!product || product.stock - product.reservedStock < item.quantity) {
+        // المقارنة بين عمودين (stock - reservedStock) غير ممكنة عبر Prisma Client، لذا SQL موسوم
+        // (Tagged Template: القيم تُمرَّر كمعاملات وليست مدمجة في النص، فلا حقن)
+        const reserved = await tx.$executeRaw`
+          UPDATE "Product"
+          SET "reservedStock" = "reservedStock" + ${item.quantity}
+          WHERE "id" = ${item.productId}
+            AND "status" = 'ACTIVE'
+            AND "stock" - "reservedStock" >= ${item.quantity}`;
+        if (reserved === 0) {
           throw new ApiError("OUT_OF_STOCK", "أحد المنتجات غير متوفر بالكمية الكافية", 409);
         }
-        await tx.product.update({
-          where: { id: item.productId },
-          data: { reservedStock: { increment: item.quantity } },
-        });
       }
     }
 
@@ -158,6 +167,16 @@ export async function markOrderPaid(
           stock: { decrement: item.quantity },
           reservedStock: { decrement: item.quantity },
         },
+      });
+    }
+
+    // استخدام الكوبون يُسجَّل عند نجاح الدفع (وليس عند إنشاء الطلب) ليُحتسب فقط على طلب مدفوع،
+    // وفي المعاملة نفسها فيبقى متسقاً مع حالة الطلب. التأكيد ذري أعلاه، فلا يتكرر مع تكرار الحدث.
+    if (order.couponId && order.userId) {
+      await tx.couponUsage.create({ data: { couponId: order.couponId, userId: order.userId } });
+      await tx.coupon.update({
+        where: { id: order.couponId },
+        data: { usedCount: { increment: 1 } },
       });
     }
 

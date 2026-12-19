@@ -28,6 +28,8 @@ type OrderSummaryProps = {
     subtotal: string;
     discount: string | null;
     shipping: string;
+    /** null عندما تكون نسبة الضريبة 0% في دولة الشحن */
+    tax: string | null;
     total: string;
   };
   currency: string;
@@ -98,8 +100,14 @@ export default function OrderSummary({ items, formatUsd, lines, currency }: Orde
           <dt className="text-[#c4b49e]">{t("summary.shipping")}</dt>
           <dd className="tabular-nums">{lines.shipping}</dd>
         </div>
+        {lines.tax && (
+          <div className="flex justify-between gap-4">
+            <dt className="text-[#c4b49e]">{t("summary.tax")}</dt>
+            <dd className="tabular-nums">{lines.tax}</dd>
+          </div>
+        )}
         <div className="flex items-baseline justify-between gap-4 border-t border-[#f0e6d3]/12 pt-4">
-          <dt className="font-semibold">{t("summary.totalBeforeTax")}</dt>
+          <dt className="font-semibold">{t("summary.total")}</dt>
           <dd className="ds-font-heading text-2xl font-bold tabular-nums text-[var(--brand-gold-light)]">
             {lines.total}
           </dd>

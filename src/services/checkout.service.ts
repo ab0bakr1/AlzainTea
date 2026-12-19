@@ -45,15 +45,7 @@ export interface CouponResult {
 export interface CheckoutSessionBody {
   items: { productId: string; variantId?: string; quantity: number }[];
   country: string;
-  addressId?: string;
-  guestAddress?: {
-    fullName: string;
-    phone: string;
-    city: string;
-    street: string;
-    postalCode?: string;
-  };
-  guestEmail?: string;
+  addressId: string;
   couponCode?: string;
   vatNumber?: string;
 }

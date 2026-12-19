@@ -16,7 +16,11 @@ export async function POST(req: NextRequest) {
       throw new ApiError("RATE_LIMITED", "عدد محاولات كبير جداً، حاول مرة أخرى بعد قليل", 429);
     }
 
+    // الشراء يتطلب تسجيل الدخول (لا شراء كضيف)
     const session = await getServerSession(authOptions);
+    if (!session?.user?.id) {
+      throw new ApiError("UNAUTHORIZED", "يجب تسجيل الدخول لإتمام الشراء", 401);
+    }
     const body = await req.json();
 
     const parsed = createCheckoutSessionSchema.safeParse(body);
@@ -28,7 +32,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const result = await createCheckout(parsed.data, session?.user?.id);
+    const result = await createCheckout(parsed.data, { id: session.user.id, email: session.user.email });
     return ok(result);
   } catch (err) {
     return fail(err as ApiError);

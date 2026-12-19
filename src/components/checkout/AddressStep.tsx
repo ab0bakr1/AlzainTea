@@ -1,5 +1,5 @@
 // src/components/checkout/AddressStep.tsx
-// الخطوة 1: العنوان. المسجل يختار عنواناً محفوظاً أو يضيف/يعدّل، والزائر يدخل بريده وعنوانه.
+// الخطوة 1: العنوان. يختار العميل (المسجل دائماً) عنواناً محفوظاً أو يضيف/يعدّل.
 
 "use client";
 
@@ -12,12 +12,8 @@ import { ADDRESSES_KEY } from "@/hooks/useAddresses";
 import { addressService, type AddressPayload } from "@/services/addresses";
 import type { NewAddressInput, SavedAddress } from "@/services/checkout.service";
 import AddressForm, {
-  AddressFields,
-  CountrySelect,
-  TextField,
   validateAddressFields,
   type AddressFieldsValue,
-  type FieldErrors,
 } from "@/components/shop/AddressForm";
 import StepHeading from "@/components/checkout/StepHeading";
 import { countryLabel } from "@/components/checkout/checkout-utils";
@@ -26,27 +22,15 @@ import { countryLabel } from "@/components/checkout/checkout-utils";
 export { validateAddressFields };
 export type { AddressFieldsValue };
 
-export type GuestForm = AddressFieldsValue & { email: string };
-
-export function validateGuestForm(v: GuestForm): FieldErrors {
-  const errors = validateAddressFields(v);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())) {
-    errors.email = "أدخل بريداً إلكترونياً صحيحاً";
-  }
-  return errors;
-}
-
 export function isSupportedCountry(code: string) {
   return (SUPPORTED_COUNTRIES as readonly string[]).includes(code);
 }
 
 type AddressStepProps = {
-  isAuthenticated: boolean;
   countryCode: string;
   onCountryChange: (code: string) => void;
   showErrors: boolean;
 
-  // مسجل
   addresses: SavedAddress[];
   addressesLoading: boolean;
   addressesError: boolean;
@@ -54,15 +38,10 @@ type AddressStepProps = {
   selectedId: string | null;
   onSelect: (id: string) => void;
   onAddAddress: (input: NewAddressInput) => Promise<void>;
-
-  // زائر
-  guest: GuestForm;
-  onGuestChange: (patch: Partial<GuestForm>) => void;
 };
 
 export default function AddressStep(props: AddressStepProps) {
   const {
-    isAuthenticated,
     countryCode,
     onCountryChange,
     showErrors,
@@ -73,8 +52,6 @@ export default function AddressStep(props: AddressStepProps) {
     selectedId,
     onSelect,
     onAddAddress,
-    guest,
-    onGuestChange,
   } = props;
 
   const t = useTranslations("checkout");
@@ -87,12 +64,12 @@ export default function AddressStep(props: AddressStepProps) {
   // دولة الطلب (الشحن/العملة/البوابة/الضريبة) يجب أن تطابق دولة العنوان المختار دائماً،
   // وإلا يُعرض للعميل سعر دولة ويُحاسَب على دولة أخرى. الخادم يرفض أي عدم تطابق.
   useEffect(() => {
-    if (!isAuthenticated || !selectedId) return;
+    if (!selectedId) return;
     const selected = addresses.find((a) => a.id === selectedId);
     if (selected && isSupportedCountry(selected.country) && selected.country !== countryCode) {
       onCountryChange(selected.country);
     }
-  }, [isAuthenticated, selectedId, addresses, countryCode, onCountryChange]);
+  }, [selectedId, addresses, countryCode, onCountryChange]);
 
   async function handleUpdate(id: string, payload: AddressPayload) {
     await addressService.update(id, payload);
@@ -102,29 +79,6 @@ export default function AddressStep(props: AddressStepProps) {
     onRetryAddresses();
   }
 
-  // ---------------------------------------------------------------- زائر
-  if (!isAuthenticated) {
-    const errors = showErrors ? validateGuestForm(guest) : {};
-    return (
-      <section className="space-y-6" aria-labelledby="address-heading">
-        <StepHeading id="address-heading">{t("address.shippingData")}</StepHeading>
-        <TextField
-          id="guest-email"
-          label={t("address.guestEmail")}
-          value={guest.email}
-          onChange={(v) => onGuestChange({ email: v })}
-          error={errors.email ? t("address.emailInvalid") : undefined}
-          type="email"
-          dir="ltr"
-          autoComplete="email"
-        />
-        <CountrySelect id="checkout-country" value={countryCode} onChange={onCountryChange} />
-        <AddressFields idPrefix="guest" value={guest} onChange={onGuestChange} errors={errors} />
-      </section>
-    );
-  }
-
-  // ---------------------------------------------------------------- مسجل
   return (
     <section className="space-y-6" aria-labelledby="address-heading">
       <StepHeading id="address-heading">{t("shippingAddress")}</StepHeading>

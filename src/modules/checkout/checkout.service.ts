@@ -5,30 +5,35 @@ import { validateCart } from "@/modules/cart/cart.service";
 import { calculateShipping } from "@/modules/shipping/shipping.service";
 import { validateCoupon } from "@/modules/coupons/coupon.service";
 import { assertAddressOwnership } from "@/modules/addresses/address.service";
-import { createOrderWithStockReservation } from "./checkout.repository";
+import { createOrderWithStockReservation, releaseReservedStock } from "./checkout.repository";
 import { CreateCheckoutSessionInput } from "./checkout.validators";
 import { createPaymentSession, resolveGateway } from "@/modules/payments/payment.service";
 import { signTrackingToken } from "./order-tracking";
+import { vatRateFor } from "@/lib/vat";
 
-
-// نسب ضريبة القيمة المضافة الأساسية حسب الدولة.
-// TODO: نقلها لاحقاً إلى إعدادات قابلة للتعديل من لوحة تحكم الإدارة بدل تثبيتها في الكود.
-const VAT_RATES: Record<string, number> = {
-  SA: 0.15,
-  AE: 0.05,
-  OM: 0.05,
-  BH: 0.1,
-  QA: 0,
-  KW: 0,
-  US: 0,
-  GB: 0.2,
-};
 
 function round2(value: number) {
   return Math.round(value * 100) / 100;
 }
 
-export async function createCheckout(input: CreateCheckoutSessionInput, userId?: string) {
+export interface CheckoutUser {
+  id: string;
+  email?: string | null;
+}
+
+export async function createCheckout(input: CreateCheckoutSessionInput, user: CheckoutUser) {
+  // تسجيل الدخول إلزامي للشراء: لا طلبات ضيوف (راجع POST /api/checkout/session)
+  const userId = user.id;
+
+  // 0) عنوان الشحن أولاً — هو مصدر الحقيقة لدولة الطلب (الشحن/الضريبة/العملة/البوابة).
+  // لو قبلنا input.country كما هو لأمكن إرسال دولة بضريبة 0% مع عنوان في دولة أخرى.
+  const address = await assertAddressOwnership(userId, input.addressId);
+  const country = address.country.toUpperCase();
+  if (country !== input.country.toUpperCase()) {
+    throw new ApiError("ADDRESS_COUNTRY_MISMATCH", "دولة الطلب لا تطابق دولة عنوان الشحن المختار", 400);
+  }
+  const shippingAddressId = address.id;
+
   // 1) مصدر الحقيقة الوحيد للسعر والمخزون: التحقق الخادمي من السلة (لا نثق بأي سعر قادم من الواجهة)
   // validateCart تتوقع كائناً { items: [...] } وليس مصفوفة مباشرة
   const validatedCart = await validateCart({ items: input.items });
@@ -47,12 +52,12 @@ export async function createCheckout(input: CreateCheckoutSessionInput, userId?:
   );
 
   // 2) الشحن
-  const shippingRate = calculateShipping(input.country);
+  const shippingRate = calculateShipping(country);
 
   // 3) بوابة الدفع: خليجية (Tap أو Moyasar حسب PAYMENT_PROVIDER في .env) لدول الخليج،
   // أو Stripe لبقية الدول. لم يعد هناك أي قيد على دول الخليج بعد تفعيل هذه المرحلة.
-  const gateway = resolveGateway(input.country);
-  const orderCurrency = gateway === "stripe" ? "USD" : currencyForCountry(input.country);
+  const gateway = resolveGateway(country);
+  const orderCurrency = gateway === "stripe" ? "USD" : currencyForCountry(country);
   if (!orderCurrency) {
     // احتياطي دفاعي فقط: لا يجب أن يحدث طالما resolveGateway وcurrencyForCountry
     // متوافقتان على نفس قائمة دول الخليج المدعومة.
@@ -71,29 +76,18 @@ export async function createCheckout(input: CreateCheckoutSessionInput, userId?:
     couponId = couponResult.couponId;
   }
 
-  // 5) عنوان الشحن: عنوان محفوظ لمستخدم مسجل، أو بيانات زائر
-  let shippingAddressId: string | undefined;
-  if (input.addressId) {
-    if (!userId) throw new ApiError("UNAUTHORIZED", "يجب تسجيل الدخول لاستخدام عنوان محفوظ", 401);
-    const address = await assertAddressOwnership(userId, input.addressId);
-    shippingAddressId = address.id;
-  } else if (!input.guestAddress || !input.guestEmail) {
-    throw new ApiError("VALIDATION_ERROR", "بيانات عنوان الزائر أو البريد الإلكتروني ناقصة", 400);
-  }
-
   // 6) تحويل كل الأرقام لعملة الطلب الفعلية، ثم إعادة حساب الضريبة والإجمالي فيها
   const subtotal = toOrderCurrency(subtotalUsd);
   const discount = toOrderCurrency(discountUsd);
   const shippingCost = toOrderCurrency(shippingRate.cost);
-  const vatRate = VAT_RATES[input.country] ?? 0;
+  const vatRate = vatRateFor(country);
   const tax = roundForCurrency((subtotal - discount) * vatRate, orderCurrency);
   const total = roundForCurrency(subtotal - discount + shippingCost + tax, orderCurrency);
 
   // 7) إنشاء الطلب (PENDING/UNPAID) مع حجز المخزون داخل Transaction واحدة
   const order = await createOrderWithStockReservation({
     userId,
-    guestEmail: userId ? undefined : input.guestEmail,
-    country: input.country,
+    country,
     currency: orderCurrency,
     paymentMethod: gateway,
     subtotal,
@@ -115,13 +109,23 @@ export async function createCheckout(input: CreateCheckoutSessionInput, userId?:
   });
 
   // 8) إنشاء جلسة الدفع عبر المزوّد المناسب (Stripe أو البوابة الخليجية المحلية)
-  const paymentSession = await createPaymentSession(gateway, {
-    orderId: order.id,
-    amountInCents:
-      gateway === "stripe" ? toSmallestUnit(total, "USD") : toMinorUnits(total, orderCurrency),
-    currency: gateway === "stripe" ? "usd" : orderCurrency,
-    customerEmail: input.guestEmail,
-  });
+  let paymentSession: Awaited<ReturnType<typeof createPaymentSession>>;
+  try {
+    paymentSession = await createPaymentSession(gateway, {
+      orderId: order.id,
+      amountInCents:
+        gateway === "stripe" ? toSmallestUnit(total, "USD") : toMinorUnits(total, orderCurrency),
+      currency: gateway === "stripe" ? "usd" : orderCurrency,
+      customerEmail: user.email ?? undefined,
+    });
+  } catch (err) {
+    // فشل إنشاء جلسة الدفع (مثلاً انقطاع الاتصال بالمزوّد): نحرر الحجز فوراً بدل تركه
+    // محجوزاً حتى يعمل الـ Cron بعد 60 دقيقة
+    await releaseReservedStock(order.id, "تعذر إنشاء جلسة الدفع لدى المزوّد").catch((releaseErr) =>
+      console.error(`[checkout] تعذر تحرير المخزون بعد فشل إنشاء الجلسة order=${order.id}`, releaseErr)
+    );
+    throw err;
+  }
 
   return {
     orderId: order.id,
