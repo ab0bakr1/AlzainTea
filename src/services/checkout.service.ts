@@ -46,16 +46,10 @@ export interface CheckoutSessionBody {
   items: { productId: string; variantId?: string; quantity: number }[];
   country: string;
   addressId?: string;
-  guestAddress?: {
-    fullName: string;
-    phone: string;
-    city: string;
-    street: string;
-    postalCode?: string;
-  };
-  guestEmail?: string;
   couponCode?: string;
   vatNumber?: string;
+  savePaymentMethod?: boolean;
+  savedPaymentMethodId?: string;
 }
 
 export interface CheckoutSessionResult {
@@ -73,6 +67,8 @@ export interface CheckoutSessionResult {
   checkoutUrl: string;
   orderId: string | null;
   trackingToken?: string;
+  clientSecret?: string;
+  gateway?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -149,5 +145,20 @@ export async function createCheckoutSession(
     checkoutUrl: d.checkoutUrl ?? d.url ?? d.paymentUrl ?? "",
   orderId: d.orderId ?? d.order?.id ?? null,
   trackingToken: d.trackingToken,
+    clientSecret: d.clientSecret,
+    gateway: d.gateway,
   };
 }
+
+export interface SavedPaymentMethod { id: string; brand: string; last4: string; expMonth: number; expYear: number; isDefault: boolean }
+export async function fetchPaymentMethods(): Promise<SavedPaymentMethod[]> {
+  const { data } = await api.get("/account/payment-methods");
+  return data.data ?? [];
+}
+export async function createSetupIntent(): Promise<string> {
+  const { data } = await api.post("/account/payment-methods");
+  return data.data.clientSecret;
+}
+export async function deletePaymentMethod(id: string): Promise<void> { await api.delete(`/account/payment-methods/${id}`); }
+export async function setDefaultPaymentMethod(id: string): Promise<void> { await api.patch(`/account/payment-methods/${id}`); }
+export async function syncSetupIntent(id: string): Promise<void> { await api.post("/account/payment-methods/sync", { setupIntentId: id }); }

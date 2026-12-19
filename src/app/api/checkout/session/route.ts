@@ -17,6 +17,7 @@ export async function POST(req: NextRequest) {
     }
 
     const session = await getServerSession(authOptions);
+    if (!session?.user?.id) throw new ApiError("UNAUTHORIZED", "يجب تسجيل الدخول لإتمام الشراء", 401);
     const body = await req.json();
 
     const parsed = createCheckoutSessionSchema.safeParse(body);
@@ -28,7 +29,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const result = await createCheckout(parsed.data, session?.user?.id);
+    const result = await createCheckout(parsed.data, session.user.id);
     return ok(result);
   } catch (err) {
     return fail(err as ApiError);

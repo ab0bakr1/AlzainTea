@@ -25,9 +25,7 @@ import {
 import type { CheckoutSessionBody, CouponResult, NewAddressInput } from "@/services/checkout.service";
 import AddressStep, {
   isSupportedCountry,
-  validateGuestForm,
 } from "@/components/checkout/AddressStep";
-import type { GuestForm } from "@/components/checkout/AddressStep";
 import CouponField from "@/components/checkout/CouponField";
 import OrderSummary from "@/components/checkout/OrderSummary";
 import PaymentMethodPicker from "@/components/checkout/PaymentMethodPicker";
@@ -36,17 +34,10 @@ import StepHeading from "@/components/checkout/StepHeading";
 import VatField from "@/components/checkout/VatField";
 import { countryLabel } from "@/components/checkout/checkout-utils";
 import { saveTrackingToken } from "@/services/order-result.service";
+import { fetchPaymentMethods } from "@/services/checkout.service";
+import { StripePaymentElement } from "@/components/checkout/StripePaymentElement";
 
 const STEP_KEYS = ["address", "shipping", "payment", "review"] as const;
-
-const EMPTY_GUEST: GuestForm = {
-  email: "",
-  fullName: "",
-  phone: "",
-  city: "",
-  street: "",
-  postalCode: "",
-};
 
 const noopSubscribe = () => () => {};
 
@@ -69,8 +60,10 @@ export default function CheckoutView() {
   const [showErrors, setShowErrors] = useState(false);
 
   // العنوان
-  const [guest, setGuest] = useState<GuestForm>(EMPTY_GUEST);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [savePaymentMethod, setSavePaymentMethod] = useState(false);
+  const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState("");
+  const [stripePayment, setStripePayment] = useState<{ clientSecret: string; orderId: string; token: string; savedId?: string } | null>(null);
 
   // الكوبون والضريبة
   const [coupon, setCoupon] = useState<CouponResult | null>(null);
@@ -91,6 +84,8 @@ export default function CheckoutView() {
     enabled: isAuth,
   });
   const addresses = useMemo(() => addressesQuery.data ?? [], [addressesQuery.data]);
+  const paymentMethodsQuery = useQuery({ queryKey: ["payment-methods"], queryFn: fetchPaymentMethods, enabled: isAuth && !isGulf });
+  const savedCards = paymentMethodsQuery.data ?? [];
 
   const shippingQuery = useQuery({
     queryKey: ["shipping-quote", countryCode],
@@ -158,11 +153,8 @@ export default function CheckoutView() {
   const formatUsd = (usd: number) => money.format(money.toCharge(usd));
 
   // ------------------------------------------------------------------ التحقق من كل خطوة
-  const guestErrors = !isAuth ? validateGuestForm(guest) : {};
   const stepValid = [
-    isAuth
-      ? !!selectedAddress && isSupportedCountry(selectedAddress.country)
-      : Object.keys(guestErrors).length === 0,
+    !!selectedAddress && isSupportedCountry(selectedAddress.country),
     !shippingQuery.isLoading,
     true,
     true,
@@ -215,30 +207,28 @@ export default function CheckoutView() {
       vatNumber: vat.trim() || undefined,
     };
 
-    const body: CheckoutSessionBody = isAuth
-      ? { ...base, addressId: effectiveId ?? undefined }
-      : {
-          ...base,
-          guestEmail: guest.email.trim(),
-          guestAddress: {
-            fullName: guest.fullName.trim(),
-            phone: guest.phone.trim(),
-            city: guest.city.trim(),
-            street: guest.street.trim(),
-            postalCode: guest.postalCode.trim() || undefined,
-          },
-        };
+    const body: CheckoutSessionBody = {
+      ...base,
+      addressId: effectiveId ?? undefined,
+      savePaymentMethod: savePaymentMethod && !selectedPaymentMethodId,
+      savedPaymentMethodId: selectedPaymentMethodId || undefined,
+    };
 
     try {
       const result = await createCheckoutSession(body);
-      if (!result.checkoutUrl) throw new Error(t("errors.noCheckoutUrl"));
       // نحفظ رمز التتبع قبل مغادرة الصفحة: روابط العودة من البوابات لا تحمله
       if (result.orderId && result.trackingToken) {
         saveTrackingToken(result.orderId, result.trackingToken);
       }
-      // لا نُفرغ السلة هنا: ...
+      if (result.clientSecret && result.orderId && result.trackingToken) {
+        setStripePayment({ clientSecret: result.clientSecret, orderId: result.orderId, token: result.trackingToken, savedId: selectedPaymentMethodId || undefined });
+        submitLock.current = false;
+        setSubmitting(false);
+        return;
+      }
+      if (!result.checkoutUrl) throw new Error(t("errors.noCheckoutUrl"));
       window.location.assign(result.checkoutUrl);
-      return; // يبقى القفل مفعلاً أثناء الانتقال
+      return;
     } catch (e) {
       const err = parseApiError(e, t("errors.orderFailed"));
 
@@ -273,6 +263,8 @@ export default function CheckoutView() {
       </main>
     );
   }
+
+  if (!isAuth) return <main className="mx-auto max-w-xl px-5 py-20 text-center"><h1 className="text-2xl font-bold">{locale === "ar" ? "سجّل الدخول لإتمام الشراء" : "Sign in to check out"}</h1><p className="mt-3 text-[var(--color-text-secondary)]">{locale === "ar" ? "الشراء كزائر غير متاح. سجّل الدخول أو أنشئ حساباً للمتابعة." : "Guest checkout is unavailable. Sign in or create an account to continue."}</p><Link href="/login?callbackUrl=/checkout" className="ds-btn ds-btn-primary mt-6 px-8">{locale === "ar" ? "تسجيل الدخول" : "Sign in"}</Link></main>;
 
   if (items.length === 0) {
     return (
@@ -400,22 +392,8 @@ export default function CheckoutView() {
               <div className="space-y-6">
                 {step === 0 && (
                   <>
-                    {!isAuth && (
-                      <p className="rounded-[var(--radius-lg)] bg-[var(--color-bg-alt)] p-4 text-sm leading-7 text-[var(--color-text-secondary)]">
-                        {t.rich("guestPrompt", {
-                          login: (chunks) => (
-                            <Link
-                              href="/login?callbackUrl=/checkout"
-                              className="font-semibold text-[var(--color-text-primary)] underline underline-offset-4"
-                            >
-                              {chunks}
-                            </Link>
-                          ),
-                        })}
-                      </p>
-                    )}
                     <AddressStep
-                      isAuthenticated={isAuth}
+                      isAuthenticated
                       countryCode={countryCode}
                       onCountryChange={updateCountry}
                       showErrors={showErrors}
@@ -426,8 +404,6 @@ export default function CheckoutView() {
                       selectedId={effectiveId}
                       onSelect={setSelectedId}
                       onAddAddress={handleAddAddress}
-                      guest={guest}
-                      onGuestChange={(p) => setGuest((g) => ({ ...g, ...p }))}
                     />
                   </>
                 )}
@@ -469,19 +445,25 @@ export default function CheckoutView() {
                       <StepHeading id="review-heading">{t("reviewTitle")}</StepHeading>
                     </div>
 
+                    {!isGulf && !stripePayment && <div className="space-y-3 rounded-xl border border-[var(--border-color)] p-4">
+                      <p className="font-semibold">{locale === "ar" ? "وسيلة الدفع" : "Payment method"}</p>
+                      <label className="flex cursor-pointer items-center gap-3"><input type="radio" name="saved-card" checked={!selectedPaymentMethodId} onChange={() => setSelectedPaymentMethodId("")} />{locale === "ar" ? "إدخال بطاقة جديدة" : "Enter a new card"}</label>
+                      {savedCards.map((card) => <label key={card.id} className="flex cursor-pointer items-center gap-3" dir="auto"><input type="radio" name="saved-card" checked={selectedPaymentMethodId === card.id} onChange={() => { setSelectedPaymentMethodId(card.id); setSavePaymentMethod(false); }} /><span className="capitalize">{card.brand} •••• {card.last4} — {String(card.expMonth).padStart(2,"0")}/{card.expYear}</span>{card.isDefault && <span className="text-xs">{locale === "ar" ? "افتراضية" : "Default"}</span>}</label>)}
+                      {!selectedPaymentMethodId && <label className="flex cursor-pointer items-start gap-3 border-t border-[var(--border-color)] pt-3 text-sm"><input type="checkbox" checked={savePaymentMethod} onChange={(e) => setSavePaymentMethod(e.target.checked)} className="mt-1" /><span>{locale === "ar" ? "حفظ البطاقة في حسابي لاستخدامها في عمليات الشراء القادمة (اختياري). سيُطلب تأكيدك لكل عملية شراء." : "Save this card to my account for future purchases (optional). You will confirm every purchase."}</span></label>}
+                    </div>}
+                    {stripePayment && <div className="space-y-4 rounded-xl border border-[var(--border-color)] p-4">
+                      <p className="font-semibold">{locale === "ar" ? "أكد عملية الدفع" : "Confirm your payment"} — {money.format(totalC)}</p>
+                      <StripePaymentElement clientSecret={stripePayment.clientSecret} savedPaymentMethodId={stripePayment.savedId} returnUrl={`${window.location.origin}/checkout/success?orderId=${stripePayment.orderId}`} labels={{ confirm: locale === "ar" ? `تأكيد الدفع ${money.format(totalC)}` : `Pay ${money.format(totalC)}`, processing: locale === "ar" ? "جارٍ تأكيد الدفع…" : "Confirming payment…", error: locale === "ar" ? "تعذر إتمام الدفع" : "Payment could not be completed" }} />
+                      <button type="button" onClick={() => setStripePayment(null)} className="text-sm underline">{locale === "ar" ? "تغيير وسيلة الدفع" : "Change payment method"}</button>
+                    </div>}
+
                     <ReviewRow label={t("review.shipTo")} editLabel={tc("edit")} onEdit={() => setStep(0)}>
                       {isAuth && selectedAddress ? (
                         <>
                           {selectedAddress.fullName} — {selectedAddress.street}، {selectedAddress.city}،{" "}
                           {countryLabel(selectedAddress.country, locale)}
                         </>
-                      ) : (
-                        <>
-                          {guest.fullName} — {guest.street}، {guest.city}، {countryName}
-                          <br />
-                          <span dir="ltr">{guest.email}</span>
-                        </>
-                      )}
+                      ) : null}
                     </ReviewRow>
 
                     <ReviewRow label={t("review.shipping")} editLabel={tc("edit")} onEdit={() => setStep(1)}>
@@ -535,15 +517,15 @@ export default function CheckoutView() {
                     <ArrowRight size={18} className="rtl:rotate-180" aria-hidden />
                   </button>
                 ) : (
-                  <button
+                  !stripePayment ? <button
                     type="button"
                     onClick={submit}
                     disabled={submitting}
                     className="ds-btn ds-btn-primary min-h-[52px] px-8 text-base disabled:opacity-60"
                   >
                     <Lock size={18} aria-hidden />
-                    {submitting ? t("redirecting") : t("pay", { amount: money.format(totalC) })}
-                  </button>
+                    {submitting ? (locale === "ar" ? "جارٍ تجهيز الدفع…" : "Preparing payment…") : (locale === "ar" ? `متابعة للدفع ${money.format(totalC)}` : `Continue to payment ${money.format(totalC)}`)}
+                  </button> : null
                 )}
               </div>
             </div>

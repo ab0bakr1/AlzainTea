@@ -15,6 +15,9 @@ test.describe("Payment safety guardrails", () => {
     expect(response).not.toBeNull();
     expect(response!.status()).toBeLessThan(500);
     await expect(page.locator("body")).toBeVisible();
+    await expect(page.getByRole("heading", { name: /سجّل الدخول لإتمام الشراء|Sign in to check out/ })).toBeVisible();
+    await expect(page.locator("main").getByRole("link", { name: /تسجيل الدخول|Sign in/ })).toBeVisible();
+    await expect(page.getByText(/continue as a guest|أكمل كزائر/)).toHaveCount(0);
 
     // Deliberately do not click any Pay/Place order button.
     // Add payment-success/failure tests only with provider sandbox keys and a test DB.

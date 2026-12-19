@@ -7,14 +7,6 @@ export const checkoutItemSchema = z.object({
   quantity: z.number().int().positive(),
 });
 
-const guestAddressSchema = z.object({
-  fullName: z.string().trim().min(2),
-  phone: z.string().trim().min(6),
-  city: z.string().trim().min(1),
-  street: z.string().trim().min(1),
-  postalCode: z.string().trim().optional(),
-});
-
 export const createCheckoutSessionSchema = z
   .object({
     items: z.array(checkoutItemSchema).min(1, "السلة فارغة"),
@@ -23,13 +15,13 @@ export const createCheckoutSessionSchema = z
       error: "الدولة المحددة غير مدعومة",
     }),
     addressId: z.string().cuid().optional(),
-    guestAddress: guestAddressSchema.optional(),
-    guestEmail: z.string().email().optional(),
     couponCode: z.string().trim().optional(),
     vatNumber: z.string().trim().optional(),
+    savePaymentMethod: z.boolean().optional().default(false),
+    savedPaymentMethodId: z.string().startsWith("pm_").optional(),
   })
-  .refine((data) => data.addressId || data.guestAddress, {
-    message: "يجب اختيار عنوان محفوظ أو إدخال عنوان زائر",
+  .refine((data) => !!data.addressId, {
+    message: "يجب اختيار عنوان شحن محفوظ",
     path: ["addressId"],
   });
 

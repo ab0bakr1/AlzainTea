@@ -86,6 +86,20 @@ export async function createOrderWithStockReservation(data: CreateOrderData) {
   });
 }
 
+export async function findReusablePendingOrder(data: CreateOrderData) {
+  if (!data.userId) return null;
+  const order = await prisma.order.findFirst({
+    where: { userId: data.userId, paymentMethod: data.paymentMethod, currency: data.currency,
+      paymentStatus: "UNPAID", status: "PENDING", createdAt: { gte: new Date(Date.now() - 55 * 60_000) } },
+    include: { items: true }, orderBy: { createdAt: "desc" },
+  });
+  if (!order || Number(order.total) !== data.total || order.items.length !== data.items.length) return null;
+  const expected = [...data.items].sort((a, b) => `${a.productId}:${a.variantId ?? ""}`.localeCompare(`${b.productId}:${b.variantId ?? ""}`));
+  const actual = [...order.items].sort((a, b) => `${a.productId}:${a.variantId ?? ""}`.localeCompare(`${b.productId}:${b.variantId ?? ""}`));
+  return expected.every((item, index) => item.productId === actual[index].productId &&
+    (item.variantId ?? null) === actual[index].variantId && item.quantity === actual[index].quantity && item.price === Number(actual[index].price)) ? order : null;
+}
+
 export function setOrderPaymentRef(orderId: string, paymentRef: string) {
   return prisma.order.update({ where: { id: orderId }, data: { paymentRef } });
 }
