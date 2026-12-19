@@ -56,8 +56,8 @@ type AddressStepProps = {
   onAddAddress: (input: NewAddressInput) => Promise<void>;
 
   // زائر
-  guest: GuestForm;
-  onGuestChange: (patch: Partial<GuestForm>) => void;
+  guest?: GuestForm;
+  onGuestChange?: (patch: Partial<GuestForm>) => void;
 };
 
 export default function AddressStep(props: AddressStepProps) {
@@ -104,6 +104,7 @@ export default function AddressStep(props: AddressStepProps) {
 
   // ---------------------------------------------------------------- زائر
   if (!isAuthenticated) {
+    if (!guest || !onGuestChange) return null;
     const errors = showErrors ? validateGuestForm(guest) : {};
     return (
       <section className="space-y-6" aria-labelledby="address-heading">

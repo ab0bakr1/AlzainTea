@@ -5,10 +5,12 @@ import { validateCart } from "@/modules/cart/cart.service";
 import { calculateShipping } from "@/modules/shipping/shipping.service";
 import { validateCoupon } from "@/modules/coupons/coupon.service";
 import { assertAddressOwnership } from "@/modules/addresses/address.service";
-import { createOrderWithStockReservation } from "./checkout.repository";
+import { createOrderWithStockReservation, findReusablePendingOrder, setOrderPaymentRef } from "./checkout.repository";
 import { CreateCheckoutSessionInput } from "./checkout.validators";
 import { createPaymentSession, resolveGateway } from "@/modules/payments/payment.service";
 import { signTrackingToken } from "./order-tracking";
+import { assertCustomerPaymentMethod, getOrCreateStripeCustomer } from "@/modules/payments/stripe-customer.service";
+import { stripe } from "@/lib/stripe";
 
 
 // نسب ضريبة القيمة المضافة الأساسية حسب الدولة.
@@ -29,6 +31,7 @@ function round2(value: number) {
 }
 
 export async function createCheckout(input: CreateCheckoutSessionInput, userId?: string) {
+  if (!userId) throw new ApiError("UNAUTHORIZED", "يجب تسجيل الدخول لإتمام الشراء", 401);
   // 1) مصدر الحقيقة الوحيد للسعر والمخزون: التحقق الخادمي من السلة (لا نثق بأي سعر قادم من الواجهة)
   // validateCart تتوقع كائناً { items: [...] } وليس مصفوفة مباشرة
   const validatedCart = await validateCart({ items: input.items });
@@ -77,8 +80,8 @@ export async function createCheckout(input: CreateCheckoutSessionInput, userId?:
     if (!userId) throw new ApiError("UNAUTHORIZED", "يجب تسجيل الدخول لاستخدام عنوان محفوظ", 401);
     const address = await assertAddressOwnership(userId, input.addressId);
     shippingAddressId = address.id;
-  } else if (!input.guestAddress || !input.guestEmail) {
-    throw new ApiError("VALIDATION_ERROR", "بيانات عنوان الزائر أو البريد الإلكتروني ناقصة", 400);
+  } else {
+    throw new ApiError("VALIDATION_ERROR", "يجب اختيار عنوان شحن محفوظ", 400);
   }
 
   // 6) تحويل كل الأرقام لعملة الطلب الفعلية، ثم إعادة حساب الضريبة والإجمالي فيها
@@ -90,9 +93,9 @@ export async function createCheckout(input: CreateCheckoutSessionInput, userId?:
   const total = roundForCurrency(subtotal - discount + shippingCost + tax, orderCurrency);
 
   // 7) إنشاء الطلب (PENDING/UNPAID) مع حجز المخزون داخل Transaction واحدة
-  const order = await createOrderWithStockReservation({
+  const orderData = {
     userId,
-    guestEmail: userId ? undefined : input.guestEmail,
+    guestEmail: undefined,
     country: input.country,
     currency: orderCurrency,
     paymentMethod: gateway,
@@ -112,20 +115,65 @@ export async function createCheckout(input: CreateCheckoutSessionInput, userId?:
       quantity: item.quantity,
       price: toOrderCurrency(item.price),
     })),
-  });
+  };
+  const order = (gateway === "stripe" ? await findReusablePendingOrder(orderData) : null) ?? await createOrderWithStockReservation(orderData);
 
   // 8) إنشاء جلسة الدفع عبر المزوّد المناسب (Stripe أو البوابة الخليجية المحلية)
+  if (gateway === "stripe") {
+    const { customerId } = await getOrCreateStripeCustomer(userId);
+    if (input.savedPaymentMethodId) {
+      await assertCustomerPaymentMethod(userId, input.savedPaymentMethodId);
+      const { prisma } = await import("@/lib/prisma");
+      const owned = await prisma.savedPaymentMethod.findFirst({
+        where: { userId, stripePaymentMethodId: input.savedPaymentMethodId },
+      });
+      if (!owned) throw new ApiError("FORBIDDEN", "وسيلة الدفع غير محفوظة في حسابك", 403);
+    }
+    let intent;
+    if (order.paymentRef?.startsWith("pi_")) {
+      const previous = await stripe.paymentIntents.retrieve(order.paymentRef).then((pi) => {
+          const piCustomer = typeof pi.customer === "string" ? pi.customer : pi.customer?.id;
+          if (pi.metadata.orderId !== order.id || piCustomer !== customerId || pi.amount !== toSmallestUnit(total, "USD") || pi.currency !== "usd") {
+            throw new ApiError("PAYMENT_ERROR", "تعذر التحقق من محاولة الدفع السابقة", 409);
+          }
+          return pi;
+        });
+      if (previous.status === "succeeded" || previous.status === "processing") {
+        throw new ApiError("PAYMENT_PENDING", "عملية الدفع قيد التحقق. حدّث الصفحة بعد لحظات.", 409);
+      }
+      if (previous.status === "requires_payment_method" || previous.status === "requires_confirmation") {
+        intent = await stripe.paymentIntents.update(previous.id, {
+          payment_method: input.savedPaymentMethodId ?? "",
+          setup_future_usage: input.savePaymentMethod && !input.savedPaymentMethodId ? "on_session" : "",
+          metadata: { ...previous.metadata, savePaymentMethod: String(input.savePaymentMethod && !input.savedPaymentMethodId), savedPaymentMethodId: input.savedPaymentMethodId ?? "" },
+        });
+      } else {
+        throw new ApiError("PAYMENT_ERROR", "تعذر إعادة استخدام محاولة الدفع السابقة", 409);
+      }
+    } else {
+      intent = await stripe.paymentIntents.create({
+      amount: toSmallestUnit(total, "USD"), currency: "usd", customer: customerId,
+      ...(input.savedPaymentMethodId ? { payment_method: input.savedPaymentMethodId } : {}),
+      ...(input.savePaymentMethod && !input.savedPaymentMethodId ? { setup_future_usage: "on_session" as const } : {}),
+      payment_method_types: ["card"],
+      metadata: { orderId: order.id, userId, savePaymentMethod: String(input.savePaymentMethod && !input.savedPaymentMethodId), savedPaymentMethodId: input.savedPaymentMethodId ?? "" },
+      }, { idempotencyKey: `order-payment:${order.id}` });
+    }
+    await setOrderPaymentRef(order.id, intent.id);
+    if (!intent.client_secret) throw new ApiError("PAYMENT_ERROR", "تعذر بدء الدفع", 502);
+    return { orderId: order.id, clientSecret: intent.client_secret, gateway: "stripe", trackingToken: signTrackingToken(order.id) };
+  }
+
   const paymentSession = await createPaymentSession(gateway, {
     orderId: order.id,
-    amountInCents:
-      gateway === "stripe" ? toSmallestUnit(total, "USD") : toMinorUnits(total, orderCurrency),
-    currency: gateway === "stripe" ? "usd" : orderCurrency,
-    customerEmail: input.guestEmail,
+    amountInCents: toMinorUnits(total, orderCurrency),
+    currency: orderCurrency,
   });
 
   return {
     orderId: order.id,
     checkoutUrl: paymentSession.url,
     trackingToken: signTrackingToken(order.id),
+    gateway,
   };
 }

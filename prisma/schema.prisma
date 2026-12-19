@@ -70,6 +70,8 @@ model User {
   password      String? // nullable لدعم OAuth مستقبلاً — يُخزَّن كـ argon2 hash فقط
   role          Role           @default(CUSTOMER)
   emailVerified DateTime?
+  stripeCustomerId String?     @unique
+  paymentMethods SavedPaymentMethod[]
   orders        Order[]
   addresses     Address[]
   reviews       Review[]
@@ -80,6 +82,21 @@ model User {
   updatedAt     DateTime       @updatedAt
 
   @@index([email])
+}
+
+model SavedPaymentMethod {
+  id                    String   @id @default(cuid())
+  userId                String
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stripePaymentMethodId String   @unique
+  brand                 String
+  last4                 String
+  expMonth              Int
+  expYear               Int
+  isDefault             Boolean  @default(false)
+  createdAt             DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
 
 // ---------------------------------------------------------------------------
