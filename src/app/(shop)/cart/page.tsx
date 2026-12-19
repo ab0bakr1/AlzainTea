@@ -5,7 +5,7 @@ import type { Metadata } from 'next'
 import CartView from '@/components/shop/CartView'
 
 export const metadata: Metadata = {
-  title: 'سلة التسوق | الزين للشاي',
+  title: 'سلة التسوق | الزين للشاهي',
 }
 
 export default function CartPage() {
