@@ -103,6 +103,7 @@ export default function MyAccount() {
         >
           <LogOut size={16} className="rtl:rotate-180" />
           {t("signOut")}
+          hjhj
         </button>
       </div>
 
