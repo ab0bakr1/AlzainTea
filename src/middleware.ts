@@ -94,8 +94,11 @@ export async function middleware(req: NextRequest) {
   const isAdminApi = pathname.startsWith("/api/admin/");
   const isAdminPage = pathname === "/admin" || pathname.startsWith("/admin/");
   const isAccountPage = pathname === "/account" || pathname.startsWith("/account/");
+  // صفحة الدفع نفسها فقط: /checkout/success و /checkout/cancel تبقى مفتوحة لأنها تخدم
+  // الطلبات القديمة المتتبَّعة برمز موقّع (بما فيها طلبات الضيوف السابقة)
+  const isCheckoutPage = pathname === "/checkout";
 
-  if (isAdminApi || isAdminPage || isAccountPage) {
+  if (isAdminApi || isAdminPage || isAccountPage || isCheckoutPage) {
     const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
 
     if (!token) {
@@ -120,5 +123,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/api/:path*", "/admin/:path*", "/account/:path*"],
+  matcher: ["/api/:path*", "/admin/:path*", "/account/:path*", "/checkout"],
 };
