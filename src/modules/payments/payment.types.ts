@@ -17,9 +17,18 @@ export interface CreateSessionParams {
 }
 
 export interface CreateSessionResult {
-  url: string;
+  /** رابط صفحة الدفع المستضافة (Tap / Moyasar / Stripe المستضاف). غائب عند الدفع المدمج داخل المتجر. */
+  url?: string;
+  /** سر العميل لعرض Payment Element داخل المتجر (Stripe بوضع ui_mode: "elements" فقط). */
+  clientSecret?: string;
   providerRef: string;
 }
+
+/** حالة جلسة دفع موجودة لدى المزوّد (لإعادة استخدامها بدل إنشاء طلب جديد) */
+export type ResumeSessionResult =
+  | { state: "OPEN"; url?: string; clientSecret?: string }
+  | { state: "COMPLETE" } // دُفعت لدى المزوّد وبانتظار تأكيد الـ Webhook
+  | { state: "EXPIRED" };
 
 export type PaymentEventType = "PAID" | "FAILED" | "REFUNDED" | "UNKNOWN";
 
@@ -55,4 +64,13 @@ export interface PaymentProvider {
    * المخزّن في الطلب هو معرّف الجلسة cs_...). يعيد null إن تعذّر الإيجاد.
    */
   resolveOrderPaymentRef?(event: WebhookEvent): Promise<string | null>;
+
+  /** اختياري: يقرأ حالة جلسة دفع قائمة ويعيد ما يلزم لمتابعتها (رابط أو clientSecret) */
+  resumeSession?(providerRef: string): Promise<ResumeSessionResult>;
+
+  /**
+   * اختياري: ينهي جلسة مفتوحة لدى المزوّد كي لا يدفعها العميل بعد تحرير مخزونها.
+   * "NOT_OPEN" = لم تعد مفتوحة (دُفعت أو انتهت)، فلا يجوز تحرير المخزون بناءً عليها وحدها.
+   */
+  expireSession?(providerRef: string): Promise<"EXPIRED" | "NOT_OPEN">;
 }

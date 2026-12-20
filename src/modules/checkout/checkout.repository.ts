@@ -16,6 +16,8 @@ export interface CreateOrderData {
   vatNumber?: string;
   couponId?: string;
   shippingAddressId?: string;
+  /** بصمة السلة/العنوان لإعادة استخدام الطلب المفتوح (Stripe) */
+  checkoutKey?: string;
   items: { productId: string; variantId?: string; quantity: number; price: number }[];
 }
 
@@ -74,6 +76,7 @@ export async function createOrderWithStockReservation(data: CreateOrderData) {
         total: data.total,
         vatNumber: data.vatNumber,
         couponId: data.couponId,
+        checkoutKey: data.checkoutKey,
         shippingAddressId: data.shippingAddressId,
         paymentMethod: data.paymentMethod,
         paymentStatus: "UNPAID",
@@ -97,6 +100,33 @@ export async function createOrderWithStockReservation(data: CreateOrderData) {
 
 export function setOrderPaymentRef(orderId: string, paymentRef: string) {
   return prisma.order.update({ where: { id: orderId }, data: { paymentRef } });
+}
+
+/**
+ * طلب Stripe بانتظار الدفع لنفس المستخدم وبصمة السلة/العنوان نفسها وما زال ضمن مهلة الجلسة،
+ * ليُعاد استخدامه (وجلسته) بدل إنشاء طلب جديد وحجز مخزون إضافي عند إعادة تحميل الصفحة.
+ */
+export function findReusablePendingOrder(userId: string, checkoutKey: string, since: Date) {
+  return prisma.order.findFirst({
+    where: {
+      userId,
+      checkoutKey,
+      paymentMethod: "stripe",
+      status: "PENDING",
+      paymentStatus: "UNPAID",
+      createdAt: { gte: since },
+    },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, paymentRef: true, total: true, currency: true },
+  });
+}
+
+/** كل طلبات Stripe المفتوحة (بانتظار الدفع) لمستخدم — لإنهائها عند بدء دفع جديد بسلة مختلفة */
+export function findOpenPendingStripeOrders(userId: string) {
+  return prisma.order.findMany({
+    where: { userId, paymentMethod: "stripe", status: "PENDING", paymentStatus: "UNPAID" },
+    select: { id: true, paymentRef: true, createdAt: true },
+  });
 }
 
 export function findOrderByPaymentRef(paymentRef: string) {

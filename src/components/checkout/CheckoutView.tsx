@@ -7,6 +7,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useLocale, useTranslations } from "next-intl";
 import { useSession } from "next-auth/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -33,6 +34,12 @@ import StepHeading from "@/components/checkout/StepHeading";
 import VatField from "@/components/checkout/VatField";
 import { countryLabel } from "@/components/checkout/checkout-utils";
 import { saveTrackingToken } from "@/services/order-result.service";
+
+// نموذج Stripe يُحمَّل عند الحاجة فقط (عملاء Stripe بعد إنشاء الجلسة)، فلا يثقل صفحة الخليج
+const StripePaymentForm = dynamic(() => import("@/components/checkout/StripePaymentForm"), {
+  ssr: false,
+  loading: () => <div className="h-40 animate-pulse rounded-[var(--radius-xl)] bg-[var(--color-form)]" aria-busy="true" />,
+});
 
 const STEP_KEYS = ["address", "shipping", "payment", "review"] as const;
 
@@ -70,6 +77,14 @@ export default function CheckoutView() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [cartNotice, setCartNotice] = useState<string | null>(null);
   const submitLock = useRef(false);
+  // جلسة Stripe Payment Element الجارية (يعرض نموذج الدفع داخل الصفحة بدل التحويل)
+  const [payState, setPayState] = useState<{ orderId: string; clientSecret: string; total: number } | null>(null);
+
+  // أي تنقل بين الخطوات يغلق نموذج الدفع (الجلسة المفتوحة تُستخدم مجدداً إن لم يتغير الطلب)
+  function goTo(i: number) {
+    setPayState(null);
+    setStep(i);
+  }
 
   // ------------------------------------------------------------------ بيانات الخادم
   const addressesQuery = useQuery({
@@ -210,12 +225,27 @@ export default function CheckoutView() {
 
     try {
       const result = await createCheckoutSession(body);
-      if (!result.checkoutUrl) throw new Error(t("errors.noCheckoutUrl"));
-      // نحفظ رمز التتبع قبل مغادرة الصفحة: روابط العودة من البوابات لا تحمله
+      // نحفظ رمز التتبع قبل أي انتقال: روابط العودة من البوابات لا تحمله
       if (result.orderId && result.trackingToken) {
         saveTrackingToken(result.orderId, result.trackingToken);
       }
-      // لا نُفرغ السلة هنا: ...
+
+      // دُفع الطلب لدى Stripe وينتظر الـ Webhook (إعادة محاولة بعد دفع ناجح): صفحة النتيجة تتابع الحالة
+      if (result.paymentInProgress && result.orderId) {
+        window.location.assign(`/checkout/success?orderId=${encodeURIComponent(result.orderId)}`);
+        return;
+      }
+
+      // Stripe Payment Element: يُعرض نموذج الدفع هنا، ويُعاد فتح القفل ليستطيع العميل التراجع
+      if (result.clientSecret && result.orderId) {
+        setPayState({ orderId: result.orderId, clientSecret: result.clientSecret, total: result.total ?? totalC });
+        submitLock.current = false;
+        setSubmitting(false);
+        return;
+      }
+
+      if (!result.checkoutUrl) throw new Error(t("errors.noCheckoutUrl"));
+      // لا نُفرغ السلة هنا: تُفرَّغ في صفحة النتيجة عند تأكد الدفع فقط
       window.location.assign(result.checkoutUrl);
       return; // يبقى القفل مفعلاً أثناء الانتقال
     } catch (e) {
@@ -336,7 +366,7 @@ export default function CheckoutView() {
                     <button
                       type="button"
                       disabled={!done}
-                      onClick={() => setStep(i)}
+                      onClick={() => goTo(i)}
                       className="flex items-center gap-3 disabled:cursor-default"
                     >
                       <span
@@ -452,7 +482,7 @@ export default function CheckoutView() {
                       <StepHeading id="review-heading">{t("reviewTitle")}</StepHeading>
                     </div>
 
-                    <ReviewRow label={t("review.shipTo")} editLabel={tc("edit")} onEdit={() => setStep(0)}>
+                    <ReviewRow label={t("review.shipTo")} editLabel={tc("edit")} onEdit={() => goTo(0)}>
                       {selectedAddress && (
                         <>
                           {selectedAddress.fullName} — {selectedAddress.street}، {selectedAddress.city}،{" "}
@@ -461,16 +491,16 @@ export default function CheckoutView() {
                       )}
                     </ReviewRow>
 
-                    <ReviewRow label={t("review.shipping")} editLabel={tc("edit")} onEdit={() => setStep(1)}>
+                    <ReviewRow label={t("review.shipping")} editLabel={tc("edit")} onEdit={() => goTo(1)}>
                       {money.format(shippingC)}
                       {etaRaw && ` — ${etaRaw}`}
                     </ReviewRow>
 
-                    <ReviewRow label={t("review.coupon")} editLabel={tc("edit")} onEdit={() => setStep(1)}>
+                    <ReviewRow label={t("review.coupon")} editLabel={tc("edit")} onEdit={() => goTo(1)}>
                       {coupon ? `${coupon.code} (−${money.format(discountC)})` : t("review.none")}
                     </ReviewRow>
 
-                    <ReviewRow label={t("review.payment")} editLabel={tc("edit")} onEdit={() => setStep(2)}>
+                    <ReviewRow label={t("review.payment")} editLabel={tc("edit")} onEdit={() => goTo(2)}>
                       {isGulf
                         ? t("review.gatewayLocal", { currency: money.currency })
                         : t("review.cardIntl")}
@@ -495,7 +525,16 @@ export default function CheckoutView() {
                 )}
               </div>
 
+              {payState && (
+                <StripePaymentForm
+                  clientSecret={payState.clientSecret}
+                  totalLabel={money.format(payState.total)}
+                  onEdit={() => setPayState(null)}
+                />
+              )}
+
               {/* التنقل */}
+              {!payState && (
               <div className="mt-8 flex items-center justify-between gap-3 border-t border-[var(--border-color)] pt-6">
                 <button
                   type="button"
@@ -519,10 +558,11 @@ export default function CheckoutView() {
                     className="ds-btn ds-btn-primary min-h-[52px] px-8 text-base disabled:opacity-60"
                   >
                     <Lock size={18} aria-hidden />
-                    {submitting ? t("redirecting") : t("pay", { amount: money.format(totalC) })}
+                    {submitting ? (isGulf ? t("redirecting") : t("stripeForm.preparing")) : t("pay", { amount: money.format(totalC) })}
                   </button>
                 )}
               </div>
+              )}
             </div>
           </div>
 

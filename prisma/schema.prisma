@@ -188,7 +188,11 @@ model Order {
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
   confirmationEmailSentAt DateTime?
+  // بصمة (SHA-256) لسلة/عنوان/كوبون الطلب: تُستخدم لإعادة استخدام طلب Stripe المفتوح نفسه عند إعادة
+  // تحميل صفحة الدفع أو إعادة المحاولة بدل إنشاء طلب جديد وحجز مخزون إضافي
+  checkoutKey             String?
 
+  @@index([userId, checkoutKey])
   @@index([userId, createdAt])                       // بدل [userId]: قائمة طلبات العميل مرتبة
   @@index([status])
   @@index([paymentStatus])

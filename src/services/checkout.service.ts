@@ -51,20 +51,24 @@ export interface CheckoutSessionBody {
 }
 
 export interface CheckoutSessionResult {
-  checkoutUrl: string;
   orderId: string | null;
+  trackingToken?: string;
+  gateway?: string;
+  /** بوابة مستضافة (Tap / Moyasar / Stripe المستضاف): الانتقال إليها */
+  checkoutUrl: string;
+  /** Stripe Payment Element: يُعرض نموذج الدفع داخل المتجر */
+  clientSecret?: string;
+  /** إجمالي الطلب النهائي كما حسبه الخادم (بعملة الطلب) */
+  total?: number;
+  currency?: string;
+  /** الدفع مكتمل لدى Stripe وينتظر تأكيد الـ Webhook */
+  paymentInProgress?: boolean;
 }
 
 export interface ParsedApiError {
   code?: string;
   status?: number;
   message: string;
-}
-
-export interface CheckoutSessionResult {
-  checkoutUrl: string;
-  orderId: string | null;
-  trackingToken?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -139,7 +143,12 @@ export async function createCheckoutSession(
   const d = data.data ?? {};
   return {
     checkoutUrl: d.checkoutUrl ?? d.url ?? d.paymentUrl ?? "",
-  orderId: d.orderId ?? d.order?.id ?? null,
-  trackingToken: d.trackingToken,
+    orderId: d.orderId ?? d.order?.id ?? null,
+    trackingToken: d.trackingToken,
+    gateway: d.gateway,
+    clientSecret: d.clientSecret,
+    total: typeof d.total === "number" ? d.total : undefined,
+    currency: d.currency,
+    paymentInProgress: d.paymentInProgress === true,
   };
 }

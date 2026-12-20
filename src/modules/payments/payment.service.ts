@@ -1,5 +1,11 @@
 import { ApiError } from "@/lib/api-error";
-import { PaymentProvider, CreateSessionParams, CreateSessionResult, WebhookEvent } from "./payment.types";
+import {
+  PaymentProvider,
+  CreateSessionParams,
+  CreateSessionResult,
+  ResumeSessionResult,
+  WebhookEvent,
+} from "./payment.types";
 import { stripeProvider } from "./providers/stripe.provider";
 import { tapProvider } from "./providers/tap.provider";
 import { moyasarProvider } from "./providers/moyasar.provider";
@@ -44,6 +50,24 @@ export async function createPaymentSession(
   params: CreateSessionParams
 ): Promise<CreateSessionResult> {
   return providers[gateway].createSession(params);
+}
+
+/** يقرأ حالة جلسة دفع قائمة (لإعادة استخدام الطلب نفسه). null إن لم يدعم المزوّد ذلك. */
+export async function resumePaymentSession(
+  gateway: Gateway,
+  providerRef: string
+): Promise<ResumeSessionResult | null> {
+  const provider = providers[gateway];
+  return provider.resumeSession ? provider.resumeSession(providerRef) : null;
+}
+
+/** ينهي جلسة دفع مفتوحة لدى المزوّد. null إن لم يدعم المزوّد ذلك. */
+export async function expirePaymentSession(
+  gateway: Gateway,
+  providerRef: string
+): Promise<"EXPIRED" | "NOT_OPEN" | null> {
+  const provider = providers[gateway];
+  return provider.expireSession ? provider.expireSession(providerRef) : null;
 }
 
 /** يتحقق من صحة حدث Webhook قادم من مزوّد معيّن ويحوّله لصيغة موحدة (WebhookEvent) */

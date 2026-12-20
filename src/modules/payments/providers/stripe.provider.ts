@@ -7,15 +7,28 @@ import {
   CreateSessionResult,
   PAYMENT_SESSION_TTL_MINUTES,
   PaymentProvider,
+  ResumeSessionResult,
   WebhookEvent,
 } from "@/modules/payments/payment.types";
 
 const APP_URL = process.env.NEXTAUTH_URL ?? "http://localhost:3000";
 
+/**
+ * وضع واجهة الدفع:
+ *  - "elements": Payment Element داخل المتجر (Checkout Sessions بـ ui_mode: "elements") — بلا تحويل.
+ *  - "hosted" (الافتراضي): صفحة Stripe المستضافة القديمة، تبقى كحل رجوع حتى يُتأكد من البديل.
+ * يُفعَّل الأول بضبط STRIPE_UI_MODE=elements، ويُرجَع عنه بحذف المتغير دون أي تعديل في الكود.
+ */
+export function getStripeUiMode(): "elements" | "hosted" {
+  return process.env.STRIPE_UI_MODE === "elements" ? "elements" : "hosted";
+}
+
 export async function createStripeCheckoutSession(
   params: CreateSessionParams
 ): Promise<CreateSessionResult> {
-  const session = await stripe.checkout.sessions.create({
+  const elements = getStripeUiMode() === "elements";
+
+  const common = {
     mode: "payment",
     payment_method_types: ["card"],
     customer_email: params.customerEmail,
@@ -33,9 +46,33 @@ export async function createStripeCheckoutSession(
       },
     ],
     metadata: { orderId: params.orderId },
-    success_url: `${APP_URL}/checkout/success?orderId=${params.orderId}&session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${APP_URL}/checkout/cancel?orderId=${params.orderId}`,
+  } as const;
+
+  const sessionParams: Stripe.Checkout.SessionCreateParams = elements
+    ? {
+        ...common,
+        ui_mode: "elements",
+        // العودة بعد التأكيد (و3D Secure): الصفحة تقرأ الحالة من الخادم ولا تعتبر الوصول دليل دفع
+        return_url: `${APP_URL}/checkout/success?orderId=${params.orderId}&session_id={CHECKOUT_SESSION_ID}`,
+      }
+    : {
+        ...common,
+        success_url: `${APP_URL}/checkout/success?orderId=${params.orderId}&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${APP_URL}/checkout/cancel?orderId=${params.orderId}`,
+      };
+
+  // مفتاح Idempotency: طلب واحد ← جلسة واحدة، فلا تتكرر الجلسة عند إعادة المحاولة بعد انقطاع الشبكة
+  const session = await stripe.checkout.sessions.create(sessionParams, {
+    idempotencyKey: `checkout-session:${params.orderId}`,
   });
+
+  if (elements) {
+    if (!session.client_secret) {
+      throw new ApiError("PAYMENT_ERROR", "تعذر تهيئة نموذج الدفع عبر Stripe", 502);
+    }
+    await setOrderPaymentRef(params.orderId, session.id);
+    return { clientSecret: session.client_secret, providerRef: session.id };
+  }
 
   if (!session.url) {
     throw new ApiError("PAYMENT_ERROR", "تعذر إنشاء جلسة الدفع عبر Stripe", 502);
@@ -44,6 +81,32 @@ export async function createStripeCheckoutSession(
   await setOrderPaymentRef(params.orderId, session.id);
 
   return { url: session.url, providerRef: session.id };
+}
+
+/** يقرأ حالة جلسة قائمة: مفتوحة (نعيد ما يلزم لمتابعتها)، أو مدفوعة بانتظار الـ Webhook، أو منتهية */
+async function resumeStripeSession(providerRef: string): Promise<ResumeSessionResult> {
+  const session = await stripe.checkout.sessions.retrieve(providerRef);
+  if (session.status === "open") {
+    return {
+      state: "OPEN",
+      url: session.url ?? undefined,
+      clientSecret: session.client_secret ?? undefined,
+    };
+  }
+  if (session.status === "complete") return { state: "COMPLETE" };
+  return { state: "EXPIRED" };
+}
+
+/** ينهي جلسة مفتوحة؛ يُعيد "NOT_OPEN" إن كانت دُفعت أو لم نستطع التأكد (فلا نحرر المخزون) */
+async function expireStripeSession(providerRef: string): Promise<"EXPIRED" | "NOT_OPEN"> {
+  try {
+    await stripe.checkout.sessions.expire(providerRef);
+    return "EXPIRED";
+  } catch {
+    // لا يمكن إنهاء إلا الجلسات المفتوحة: نتحقق هل انتهت أصلاً أم دُفعت
+    const session = await stripe.checkout.sessions.retrieve(providerRef).catch(() => null);
+    return session?.status === "expired" ? "EXPIRED" : "NOT_OPEN";
+  }
 }
 
 /**
@@ -67,7 +130,10 @@ function verifyStripeWebhook(rawBody: string, headers: Headers): WebhookEvent {
     throw new ApiError("INVALID_SIGNATURE", "توقيع Stripe غير صالح", 400);
   }
 
-  if (event.type === "checkout.session.completed") {
+  if (
+    event.type === "checkout.session.completed" ||
+    event.type === "checkout.session.async_payment_succeeded"
+  ) {
     const session = event.data.object as Stripe.Checkout.Session;
     // الجلسة قد تكتمل قبل تحصيل الدفع لوسائل الدفع المؤجلة؛ لا نؤكد الطلب إلا عند "paid"
     if (session.payment_status === "unpaid") {
@@ -84,7 +150,10 @@ function verifyStripeWebhook(rawBody: string, headers: Headers): WebhookEvent {
   }
 
   // تُرسل عند انتهاء صلاحية جلسة الدفع دون إتمامها — نُحرر المخزون المحجوز عندها
-  if (event.type === "checkout.session.expired") {
+  if (
+    event.type === "checkout.session.expired" ||
+    event.type === "checkout.session.async_payment_failed"
+  ) {
     const session = event.data.object as Stripe.Checkout.Session;
     return {
       type: "FAILED",
@@ -141,4 +210,6 @@ export const stripeProvider: PaymentProvider = {
   verifyWebhook: verifyStripeWebhook,
   refund: refundStripePayment,
   resolveOrderPaymentRef: resolveStripePaymentRef,
+  resumeSession: resumeStripeSession,
+  expireSession: expireStripeSession,
 };

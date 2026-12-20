@@ -392,6 +392,17 @@
     },
     "stepsLabel": "Checkout steps",
     "guestPrompt": "Have an account? <login>Sign in</login> to use your saved addresses, or continue as a guest.",
+    "stripeForm": {
+      "title": "Card payment",
+      "preparing": "Preparing payment…",
+      "pay": "Pay {amount}",
+      "processing": "Processing payment…",
+      "editOrder": "Edit order",
+      "genericError": "We couldn't complete the payment. Check your card details or try another card.",
+      "sessionError": "We couldn't load the payment form; the session may have expired. Edit your order and try again.",
+      "missingKey": "Payment setup is incomplete. Please contact us to complete your order.",
+      "secure": "Your card details go straight to Stripe over an encrypted connection and are never stored on our site."
+    },
     "loginRequired": {
       "title": "Sign in to checkout",
       "text": "An account is required to place an order so we can save your address and track your order. Your cart is saved.",
@@ -427,7 +438,7 @@
       "localDesc": "Apple Pay, mada, and Visa / Mastercard cards — paid in {currency}",
       "intlTitle": "International credit card",
       "intlDesc": "Visa / Mastercard — paid in US dollars (USD)",
-      "redirectNote": "You'll be taken to a secure payment page to enter your card details. We never store your card on our site."
+      "redirectNote": "Your card details are processed securely by our payment provider. We never store your card on our site."
     },
     "vat": {
       "toggle": "Buying for a business? Add your VAT number",

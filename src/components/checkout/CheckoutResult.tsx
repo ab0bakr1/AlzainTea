@@ -79,10 +79,10 @@ export default function CheckoutResult() {
   const order = query.data;
   const phase = order ? phaseOf(order) : null;
   const timedOut = phase === "pending" && polls >= MAX_POLLS && !query.isFetching;
-  // تفريغ السلة فقط عند التأكد من الدفع، أو عند وجود session_id (Stripe لا يعيد لهذا الرابط إلا بعد الدفع).
-  // بوابات الخليج تعيد العميل للرابط نفسه حتى عند الفشل، فلا نفرّغ السلة بمجرد الوصول.
+  // تفريغ السلة فقط عند تأكد الدفع من الخادم (الـ Webhook). وجود session_id لا يكفي: الرجوع من
+  // 3D Secure أو من بوابة الخليج قد يتم دون نجاح الدفع، ولا يجوز أن يفقد العميل سلته حينها.
   const cleared = useRef(false);
-  const shouldClear = phase === "paid" || (hasStripeSession && !!orderId);
+  const shouldClear = phase === "paid";
   useEffect(() => {
     if (shouldClear && !cleared.current) {
       cleared.current = true;
