@@ -14,6 +14,7 @@ import { AlertCircle, ArrowRight, Check, Info, Lock, ShoppingBag } from "lucide-
 import { useCart } from "@/hooks/useCart";
 import { useCountry } from "@/hooks/useCountry";
 import { makeMoney } from "@/lib/checkout-money";
+import { vatRateFor } from "@/lib/vat";
 import {
   createAddress,
   createCheckoutSession,
@@ -23,11 +24,7 @@ import {
   validateCoupon,
 } from "@/services/checkout.service";
 import type { CheckoutSessionBody, CouponResult, NewAddressInput } from "@/services/checkout.service";
-import AddressStep, {
-  isSupportedCountry,
-  validateGuestForm,
-} from "@/components/checkout/AddressStep";
-import type { GuestForm } from "@/components/checkout/AddressStep";
+import AddressStep, { isSupportedCountry } from "@/components/checkout/AddressStep";
 import CouponField from "@/components/checkout/CouponField";
 import OrderSummary from "@/components/checkout/OrderSummary";
 import PaymentMethodPicker from "@/components/checkout/PaymentMethodPicker";
@@ -38,15 +35,6 @@ import { countryLabel } from "@/components/checkout/checkout-utils";
 import { saveTrackingToken } from "@/services/order-result.service";
 
 const STEP_KEYS = ["address", "shipping", "payment", "review"] as const;
-
-const EMPTY_GUEST: GuestForm = {
-  email: "",
-  fullName: "",
-  phone: "",
-  city: "",
-  street: "",
-  postalCode: "",
-};
 
 const noopSubscribe = () => () => {};
 
@@ -69,7 +57,6 @@ export default function CheckoutView() {
   const [showErrors, setShowErrors] = useState(false);
 
   // العنوان
-  const [guest, setGuest] = useState<GuestForm>(EMPTY_GUEST);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // الكوبون والضريبة
@@ -154,15 +141,15 @@ export default function CheckoutView() {
   const subtotalC = money.toCharge(subtotal);
   const discountC = coupon ? Math.min(money.toCharge(coupon.discount), subtotalC) : 0;
   const shippingC = money.toCharge(shippingUsd);
-  const totalC = money.round(subtotalC - discountC + shippingC);
+  // نفس معادلة الخادم (checkout.service): الضريبة على (المجموع − الخصم) وتُضاف للإجمالي
+  const vatRate = vatRateFor(countryCode);
+  const taxC = money.round((subtotalC - discountC) * vatRate);
+  const totalC = money.round(subtotalC - discountC + shippingC + taxC);
   const formatUsd = (usd: number) => money.format(money.toCharge(usd));
 
   // ------------------------------------------------------------------ التحقق من كل خطوة
-  const guestErrors = !isAuth ? validateGuestForm(guest) : {};
   const stepValid = [
-    isAuth
-      ? !!selectedAddress && isSupportedCountry(selectedAddress.country)
-      : Object.keys(guestErrors).length === 0,
+    !!selectedAddress && isSupportedCountry(selectedAddress.country),
     !shippingQuery.isLoading,
     true,
     true,
@@ -200,34 +187,26 @@ export default function CheckoutView() {
 
   async function submit() {
     if (submitLock.current) return;
+    if (!effectiveId) {
+      setStep(0);
+      setShowErrors(true);
+      return;
+    }
     submitLock.current = true;
     setSubmitting(true);
     setSubmitError(null);
 
-    const base = {
+    const body: CheckoutSessionBody = {
       items: items.map((i) => ({
         productId: i.productId,
         variantId: i.variantId ?? undefined,
         quantity: i.quantity,
       })),
       country: countryCode,
+      addressId: effectiveId,
       couponCode: coupon?.code,
       vatNumber: vat.trim() || undefined,
     };
-
-    const body: CheckoutSessionBody = isAuth
-      ? { ...base, addressId: effectiveId ?? undefined }
-      : {
-          ...base,
-          guestEmail: guest.email.trim(),
-          guestAddress: {
-            fullName: guest.fullName.trim(),
-            phone: guest.phone.trim(),
-            city: guest.city.trim(),
-            street: guest.street.trim(),
-            postalCode: guest.postalCode.trim() || undefined,
-          },
-        };
 
     try {
       const result = await createCheckoutSession(body);
@@ -290,6 +269,29 @@ export default function CheckoutView() {
           </p>
           <Link href="/products" className="ds-btn ds-btn-primary mt-9 px-8">
             {tCart("browseProducts")}
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  // الشراء يتطلب حساباً (الخادم يرفض الطلب بلا جلسة، و middleware يحوّل لصفحة الدخول)
+  if (!isAuth) {
+    return (
+      <main className="ds-bg-dune">
+        <div className="mx-auto max-w-7xl px-5 py-20 text-center md:px-8 md:py-28">
+          <span
+            aria-hidden
+            className="mx-auto flex size-20 items-center justify-center rounded-full bg-[var(--color-bg)] text-[var(--color-accent-text)] shadow-[var(--shadow-sm)]"
+          >
+            <Lock size={34} />
+          </span>
+          <h1 className="ds-font-heading mt-8 text-3xl font-bold md:text-4xl">{t("loginRequired.title")}</h1>
+          <p className="mx-auto mt-4 max-w-md leading-8 text-[var(--color-text-secondary)]">
+            {t("loginRequired.text")}
+          </p>
+          <Link href="/login?callbackUrl=/checkout" className="ds-btn ds-btn-primary mt-9 px-8">
+            {t("loginRequired.button")}
           </Link>
         </div>
       </main>
@@ -399,37 +401,18 @@ export default function CheckoutView() {
             <div className="rounded-[var(--radius-2xl)] border border-[var(--border-color)] bg-[var(--color-bg)] p-5 shadow-[var(--shadow-xs)] md:p-8">
               <div className="space-y-6">
                 {step === 0 && (
-                  <>
-                    {!isAuth && (
-                      <p className="rounded-[var(--radius-lg)] bg-[var(--color-bg-alt)] p-4 text-sm leading-7 text-[var(--color-text-secondary)]">
-                        {t.rich("guestPrompt", {
-                          login: (chunks) => (
-                            <Link
-                              href="/login?callbackUrl=/checkout"
-                              className="font-semibold text-[var(--color-text-primary)] underline underline-offset-4"
-                            >
-                              {chunks}
-                            </Link>
-                          ),
-                        })}
-                      </p>
-                    )}
-                    <AddressStep
-                      isAuthenticated={isAuth}
-                      countryCode={countryCode}
-                      onCountryChange={updateCountry}
-                      showErrors={showErrors}
-                      addresses={addresses}
-                      addressesLoading={addressesQuery.isLoading}
-                      addressesError={addressesQuery.isError}
-                      onRetryAddresses={() => addressesQuery.refetch()}
-                      selectedId={effectiveId}
-                      onSelect={setSelectedId}
-                      onAddAddress={handleAddAddress}
-                      guest={guest}
-                      onGuestChange={(p) => setGuest((g) => ({ ...g, ...p }))}
-                    />
-                  </>
+                  <AddressStep
+                    countryCode={countryCode}
+                    onCountryChange={updateCountry}
+                    showErrors={showErrors}
+                    addresses={addresses}
+                    addressesLoading={addressesQuery.isLoading}
+                    addressesError={addressesQuery.isError}
+                    onRetryAddresses={() => addressesQuery.refetch()}
+                    selectedId={effectiveId}
+                    onSelect={setSelectedId}
+                    onAddAddress={handleAddAddress}
+                  />
                 )}
 
                 {step === 1 && (
@@ -470,16 +453,10 @@ export default function CheckoutView() {
                     </div>
 
                     <ReviewRow label={t("review.shipTo")} editLabel={tc("edit")} onEdit={() => setStep(0)}>
-                      {isAuth && selectedAddress ? (
+                      {selectedAddress && (
                         <>
                           {selectedAddress.fullName} — {selectedAddress.street}، {selectedAddress.city}،{" "}
                           {countryLabel(selectedAddress.country, locale)}
-                        </>
-                      ) : (
-                        <>
-                          {guest.fullName} — {guest.street}، {guest.city}، {countryName}
-                          <br />
-                          <span dir="ltr">{guest.email}</span>
                         </>
                       )}
                     </ReviewRow>
@@ -557,6 +534,7 @@ export default function CheckoutView() {
               subtotal: money.format(subtotalC),
               discount: coupon ? money.format(discountC) : null,
               shipping: money.format(shippingC),
+              tax: vatRate > 0 ? money.format(taxC) : null,
               total: money.format(totalC),
             }}
           />
