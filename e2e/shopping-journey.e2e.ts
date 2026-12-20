@@ -20,7 +20,7 @@ async function guestCartItems(page: Page): Promise<unknown[]> {
   return findFirstArray(JSON.parse(raw)) ?? [];
 }
 
-test("زائر: تصفح ← منتج ← إضافة للسلة ← السلة ← Checkout", async ({ page }) => {
+test("زائر: تصفح ← منتج ← إضافة للسلة ← السلة ← Checkout يتطلب تسجيل الدخول", async ({ page }) => {
   await page.goto("/products");
 
   const firstProduct = page.locator('a[href^="/products/"]').first();
@@ -45,9 +45,8 @@ test("زائر: تصفح ← منتج ← إضافة للسلة ← السلة �
   await expect(checkoutLink).toBeVisible();
   await checkoutLink.click();
 
-  // الزائر مسموح له بالـ Checkout — لا تحويل لصفحة الدخول
-  await expect(page).toHaveURL(/\/checkout/);
-  await expect(page).not.toHaveURL(/\/login/);
+  // الشراء يتطلب حساباً: الزائر يُحوَّل لصفحة الدخول ومعه callbackUrl للعودة إلى الدفع
+  await expect(page).toHaveURL(/\/login\?.*callbackUrl=(%2F|\/)checkout/);
 });
 
 test("السلة الفارغة لا تنكسر", async ({ page }) => {
