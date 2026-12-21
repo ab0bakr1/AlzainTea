@@ -28,25 +28,29 @@ export async function createStripeCheckoutSession(
 ): Promise<CreateSessionResult> {
   const elements = getStripeUiMode() === "elements";
 
-  const common = {
+    const common: Omit<
+    Stripe.Checkout.SessionCreateParams,
+    "ui_mode" | "return_url" | "success_url" | "cancel_url"
+  > = {
     mode: "payment",
     payment_method_types: ["card"],
     customer_email: params.customerEmail,
-    // تنتهي الجلسة قبل مهلة الـ Cron (60 دقيقة) فيصلنا checkout.session.expired
-    // ويُحرَّر المخزون، ولا يستطيع العميل الدفع بعد تحرير حجزه (راجع payment.types.ts)
-    expires_at: Math.floor(Date.now() / 1000) + PAYMENT_SESSION_TTL_MINUTES * 60,
+    expires_at:
+      Math.floor(Date.now() / 1000) + PAYMENT_SESSION_TTL_MINUTES * 60,
     line_items: [
       {
         price_data: {
           currency: params.currency,
-          product_data: { name: `طلب متجر الزين للشاي #${params.orderId}` },
+          product_data: {
+            name: `طلب متجر الزين للشاي #${params.orderId}`,
+          },
           unit_amount: params.amountInCents,
         },
         quantity: 1,
       },
     ],
     metadata: { orderId: params.orderId },
-  } as const;
+  };
 
   const sessionParams: Stripe.Checkout.SessionCreateParams = elements
     ? {
