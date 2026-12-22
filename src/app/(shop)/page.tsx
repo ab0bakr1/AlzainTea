@@ -168,7 +168,9 @@ export default async function HomePage() {
         .cup{animation:steep 1.1s cubic-bezier(.2,.7,.2,1) both}
         .cup-float{animation:float 7s ease-in-out infinite}
         .spark{position:absolute;border-radius:9999px;background:#f0e6d3;animation:twinkle 5s ease-in-out infinite}
-        @media (prefers-reduced-motion:reduce){.cup,.cup-float{animation:none}.spark{animation:none;opacity:.25}}
+        @keyframes steam{0%,100%{opacity:.1;transform:translateY(6px)}50%{opacity:.45;transform:translateY(-6px)}}
+        .steam{opacity:.3;animation:steam 4s ease-in-out infinite}
+        @media (prefers-reduced-motion:reduce){.steam{animation:none}.cup,.cup-float{animation:none}.spark{animation:none;opacity:.25}}
       `}</style>
 
       <JsonLd
@@ -303,13 +305,44 @@ export default async function HomePage() {
       </section>
 
       {/* اكتشف عالم الزين */}
-      <section aria-labelledby="discover-title" className="ds-bg-dune">
-        <div className="mx-auto max-w-3xl px-5 py-16 text-center md:px-8 md:py-24">
-          <h2 id="discover-title" className="ds-font-heading text-3xl font-bold md:text-5xl">{t("discover.title")}</h2>
-          <p className="mx-auto mt-5 max-w-xl text-lg leading-9 text-[var(--h-muted)]">{t("discover.text")}</p>
-          <Link href="/products" className="ds-btn ds-btn-dark mt-9 px-10 py-4">
-            {t("discover.cta")}
-          </Link>
+      <section aria-labelledby="discover-title" className="ds-bg-dune overflow-hidden">
+        <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-16 md:grid-cols-[1.2fr_1fr] md:gap-20 md:px-8 md:py-24">
+          <div>
+            <h2 id="discover-title" className="ds-font-heading max-w-[12ch] text-4xl font-bold leading-[1.3] md:text-6xl md:leading-[1.25]">
+              {t("discover.title")}
+            </h2>
+            <p className="mt-6 max-w-md text-lg leading-9 text-[var(--h-muted)]">{t("discover.text")}</p>
+            <Link href="/products" className="ds-btn ds-btn-primary mt-9 px-10 py-4">
+              {t("discover.cta")}
+            </Link>
+          </div>
+
+          {/* استكانة شاي داخل قوس */}
+          <div aria-hidden className="mx-auto w-full max-w-sm rounded-t-full border border-[var(--brand-gold)] p-3">
+            <div className="overflow-hidden rounded-t-full bg-[var(--brand-ink)]">
+              <svg viewBox="0 0 320 400" className="block w-full">
+                <g fill="none" stroke="#f0e6d3" strokeWidth="3" strokeLinecap="round">
+                  <path className="steam" d="M140 160c-18-22 18-36 0-62s8-36 4-48" />
+                  <path className="steam" style={{ animationDelay: "1.3s" }} d="M164 154c18-24-16-40 2-66s-6-32-2-46" />
+                  <path className="steam" style={{ animationDelay: "2.6s" }} d="M188 162c-14-20 16-32 2-54s6-28 4-40" />
+                </g>
+                {/* الشاي */}
+                <path d="M118 202h84c-2 22-19 36-19 52 0 15 15 26 12 50-2 12-10 18-35 18s-33-6-35-18c-3-24 12-35 12-50 0-16-17-30-19-52Z" fill="#a9541f" />
+                <ellipse cx="160" cy="202" rx="42" ry="6" fill="#d0813a" />
+                {/* الزجاج */}
+                <path d="M112 178c0 36 25 52 25 76 0 16-16 28-13 54 2 16 12 24 36 24s34-8 36-24c3-26-13-38-13-54 0-24 25-40 25-76" fill="#fff" fillOpacity=".06" stroke="#f0e6d3" strokeOpacity=".6" strokeWidth="2" />
+                <ellipse cx="160" cy="178" rx="48" ry="7" fill="none" stroke="#c9a45c" strokeWidth="3" />
+                <path d="M128 190c4 24 18 38 21 54" fill="none" stroke="#fff" strokeOpacity=".35" strokeWidth="4" strokeLinecap="round" />
+                {/* الصحن */}
+                <ellipse cx="160" cy="336" rx="100" ry="15" fill="none" stroke="#c9a45c" strokeWidth="3" />
+                <ellipse cx="160" cy="336" rx="68" ry="8" fill="none" stroke="#c9a45c" strokeOpacity=".4" />
+                <g fill="var(--h-leaf)">
+                  <path d="M228 340c10-22 34-24 46-18-8 18-28 26-46 18Z" />
+                  <path d="M92 344c-12-16-34-14-42-6 10 14 28 16 42 6Z" />
+                </g>
+              </svg>
+            </div>
+          </div>
         </div>
       </section>
 
