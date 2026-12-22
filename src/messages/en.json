@@ -67,6 +67,30 @@
     "browseCategories": "Browse categories",
     "categoriesTitle": "Selected Tea Categories",
     "newArrivals": "New arrivals",
+    "whyTitle": "Why Alzain Tea?",
+    "why": {
+      "taste": {
+        "title": "Rich, distinctive taste",
+        "desc": "Enjoy a balanced flavour that brings strength and smoothness together in every cup."
+      },
+      "aroma": {
+        "title": "Fragrant aroma",
+        "desc": "Let the scent of the tea draw you into a moment of pleasure from the first sip."
+      },
+      "purity": {
+        "title": "Natural purity",
+        "desc": "Taste the natural character of the tea leaves and ingredients."
+      },
+      "leaves": {
+        "title": "High-quality tea leaves",
+        "desc": "We care about how good our leaves are and how they look, so you can see the difference before you taste it."
+      }
+    },
+    "discover": {
+      "title": "Discover the world of Alzain",
+      "text": "Every cup has a story, and every flavour is worth discovering. Choose your favourite tea and enjoy moments of authenticity and quality.",
+      "cta": "Explore our collection"
+    },
     "bestSellers": "Best sellers",
     "viewAll": "View all",
     "soldOut": "Out of stock",

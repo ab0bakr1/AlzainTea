@@ -1,11 +1,10 @@
-// src/app/page.tsx
+// src/app/(shop)/page.tsx
 // الصفحة الرئيسية — Server Component مع ISR. مربوطة بـ:
 //   GET /api/categories
-//   GET /api/products?status=ACTIVE&sort=newest&limit=8
 //   GET /api/products?status=ACTIVE&sort=bestselling&limit=8
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { Leaf, Truck, CreditCard, Star, DollarSign } from "lucide-react";
+import { Leaf, Truck, CreditCard, Star, DollarSign, Coffee, Flower2, Sprout } from "lucide-react";
 import { JsonLd } from "@/components/seo/JsonLd";
 
 export const revalidate = 300;
@@ -117,11 +116,17 @@ export default async function HomePage() {
   const t = await getTranslations("HomePage");
   const isAr = locale === "ar";
 
-  const [categories, newest, best] = await Promise.all([
+  const [categories, best] = await Promise.all([
     api<Category>("/api/categories"),
-    api<Product>("/api/products?status=ACTIVE&sort=newest&limit=8"),
     api<Product>("/api/products?status=ACTIVE&sort=bestselling&limit=8"),
   ]);
+
+  const qualities = [
+    { key: "taste", icon: Coffee },
+    { key: "aroma", icon: Flower2 },
+    { key: "purity", icon: Sprout },
+    { key: "leaves", icon: Leaf },
+  ] as const;
 
   const trust = [
     { icon: Truck, title: t("trust.shipping.title"), desc: t("trust.shipping.desc") },
@@ -278,16 +283,35 @@ export default async function HomePage() {
         </section>
       )}
 
-      {/* وصل حديثاً */}
-      <Section title={t("newArrivals")} href="/products?sort=newest" all={t("viewAll")}>
-        {newest.length ? (
-          <div className={grid}>{newest.map((p) => <ProductCard key={p.id} p={p} locale={locale} soldOut={t("soldOut")} />)}</div>
-        ) : (
-          <p className="text-[var(--h-muted)]">
-            {t("emptyProducts")} <Link href="/products" className="underline">{t("shopNow")}</Link>
-          </p>
-        )}
-      </Section>
+      {/* لماذا شاي الزين؟ */}
+      <section aria-labelledby="why-title" className="mx-auto max-w-7xl px-5 py-14 md:px-8 md:py-20">
+        <div className="grid gap-10 lg:grid-cols-[1fr_2fr] lg:gap-16">
+          <div>
+            <h2 id="why-title" className="text-3xl font-bold md:text-4xl">{t("whyTitle")}</h2>
+            <span aria-hidden className="mt-3 block h-[2px] w-12 rounded-full bg-[var(--border-color-strong)]" />
+          </div>
+          <ul className="grid gap-x-10 gap-y-10 sm:grid-cols-2">
+            {qualities.map(({ key, icon: Icon }) => (
+              <li key={key} className="border-t border-[var(--border-color-strong)] pt-6">
+                <Icon aria-hidden size={28} strokeWidth={1.5} className="text-[var(--h-accent)]" />
+                <h3 className="mt-4 text-xl font-bold">{t(`why.${key}.title`)}</h3>
+                <p className="mt-2 max-w-prose leading-8 text-[var(--h-muted)]">{t(`why.${key}.desc`)}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      {/* اكتشف عالم الزين */}
+      <section aria-labelledby="discover-title" className="ds-bg-dune">
+        <div className="mx-auto max-w-3xl px-5 py-16 text-center md:px-8 md:py-24">
+          <h2 id="discover-title" className="ds-font-heading text-3xl font-bold md:text-5xl">{t("discover.title")}</h2>
+          <p className="mx-auto mt-5 max-w-xl text-lg leading-9 text-[var(--h-muted)]">{t("discover.text")}</p>
+          <Link href="/products" className="ds-btn ds-btn-dark mt-9 px-10 py-4">
+            {t("discover.cta")}
+          </Link>
+        </div>
+      </section>
 
       {/* الأكثر مبيعاً */}
       {best.length > 0 && (
