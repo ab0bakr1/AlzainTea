@@ -74,8 +74,8 @@ function ProductCard({ p, locale, soldOut }: { p: Product; locale: string; soldO
           </span>
         )}
       </div>
-      <div className="mt-4 flex items-baseline justify-between gap-3">
-        <h3 className="text-base font-semibold leading-snug">{name}</h3>
+      <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h3 className="min-w-0 break-words text-sm font-semibold leading-snug sm:text-base">{name}</h3>
         <p className="shrink-0 text-sm tabular-nums">
           {onSale && <span className="me-2 text-[var(--h-muted)] line-through">{money(p.compareAtPrice!, locale)}</span>}
           <span className="font-bold">{money(p.price, locale)}</span>
@@ -92,7 +92,7 @@ function Section({ title, href, all, children }: { title: string; href?: string;
   return (
     <section className="mx-auto max-w-7xl px-5 py-14 md:px-8 md:py-20">
       <div aria-hidden className="ds-dune-divider mb-12 opacity-40" />
-      <div className="mb-10 flex items-end justify-between gap-4">
+      <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-3xl font-bold md:text-4xl">{title}</h2>
           <span aria-hidden className="mt-3 block h-[2px] w-12 rounded-full bg-[var(--border-color-strong)]" />
@@ -202,13 +202,13 @@ export default async function HomePage() {
           ))}
         </div>
 
-        <section className="relative mx-auto grid max-w-7xl items-center gap-10 px-5 pb-16 pt-14 md:grid-cols-2 md:px-8 md:pb-24 md:pt-28">
+        <section className="relative mx-auto flex flex-col-reverse max-w-7xl items-center gap-10 px-5 pb-16 pt-20 md:grid md:grid-cols-2 md:px-8 md:pb-24 md:pt-28">
           <div>
-            <h1 className="ds-font-heading max-w-[16ch] text-4xl font-extrabold leading-[1.2] text-[#f0e6d3] md:text-6xl md:leading-[1.15] lg:text-7xl">
+            <h1 className="ds-font-heading max-w-[16ch] text-4xl font-extrabold leading-[1.2] text-[#f0e6d3] md:text-5xl md:leading-[1.2] lg:text-7xl lg:leading-[1.15]">
               {t("heroTitle")}
             </h1>
             <p className="mt-6 max-w-prose text-lg leading-8 text-[var(--h-muted)]">{t("heroSubtitle")}</p>
-            <div className="mt-9 flex flex-wrap gap-3">
+            <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <Link
                 href="/products"
                 className="ds-btn bg-[#f0e6d3] px-8 py-4 text-[#0f0d0a] hover:bg-white"
@@ -225,7 +225,7 @@ export default async function HomePage() {
           </div>
 
           {/* كوب شاي مرسوم من الأعلى */}
-          <div aria-hidden className="cup mx-auto aspect-square w-full max-w-md">
+          <div aria-hidden className="cup mx-auto aspect-square w-full max-w-[17rem] sm:max-w-sm lg:max-w-md">
             <div className="cup-float h-full w-full">
               <svg viewBox="0 0 400 400" className="h-full w-full">
                 <defs>
@@ -265,10 +265,10 @@ export default async function HomePage() {
             </div>
             <ul className="grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-6">
               {categories.slice(0, 8).map((c) => (
-                <li key={c.id}>
+                <li key={c.id} className="min-w-0">
                   <Link
                     href={`/category/${c.slug}`}
-                    className="group flex h-full min-h-36 flex-col justify-between rounded-[var(--h-r-lg)] border border-[var(--h-glass-border)] bg-[var(--h-glass)] p-5 text-lg font-semibold backdrop-blur-sm transition-[transform,border-color] duration-200 hover:-translate-y-1 hover:border-[rgba(201,164,92,0.45)] focus-visible:outline-2 focus-visible:outline-[#f0e6d3]"
+                    className="group flex h-full min-h-36 flex-col justify-between break-words rounded-[var(--h-r-lg)] border border-[var(--h-glass-border)] bg-[var(--h-glass)] p-4 text-base sm:p-5 sm:text-lg font-semibold backdrop-blur-sm transition-[transform,border-color] duration-200 hover:-translate-y-1 hover:border-[rgba(201,164,92,0.45)] focus-visible:outline-2 focus-visible:outline-[#f0e6d3]"
                   >
                     <span
                       aria-hidden
@@ -306,19 +306,19 @@ export default async function HomePage() {
 
       {/* اكتشف عالم الزين */}
       <section aria-labelledby="discover-title" className="ds-bg-dune overflow-hidden">
-        <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-16 md:grid-cols-[1.2fr_1fr] md:gap-20 md:px-8 md:py-24">
-          <div>
-            <h2 id="discover-title" className="ds-font-heading max-w-[12ch] text-4xl font-bold leading-[1.3] md:text-6xl md:leading-[1.25]">
+        <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-16 md:grid-cols-[1.2fr_1fr] md:gap-10 md:px-8 md:py-24 lg:gap-20">
+          <div className="text-center md:text-start">
+            <h2 id="discover-title" className="ds-font-heading mx-auto max-w-[12ch] text-4xl font-bold leading-[1.3] md:mx-0 md:text-5xl md:leading-[1.3] lg:text-6xl lg:leading-[1.25]">
               {t("discover.title")}
             </h2>
-            <p className="mt-6 max-w-md text-lg leading-9 text-[var(--h-muted)]">{t("discover.text")}</p>
-            <Link href="/products" className="ds-btn ds-btn-primary mt-9 px-10 py-4">
+            <p className="mx-auto mt-6 max-w-md text-base leading-8 sm:text-lg sm:leading-9 md:mx-0 text-[var(--h-muted)]">{t("discover.text")}</p>
+            <Link href="/products" className="ds-btn ds-btn-primary mt-9 w-full px-10 py-4 sm:w-auto">
               {t("discover.cta")}
             </Link>
           </div>
 
           {/* استكانة شاي داخل قوس */}
-          <div aria-hidden className="mx-auto w-full max-w-sm rounded-t-full border border-[var(--brand-gold)] p-3">
+          <div aria-hidden className="mx-auto w-full max-w-[16rem] rounded-t-full sm:max-w-xs lg:max-w-sm border border-[var(--brand-gold)] p-3">
             <div className="overflow-hidden rounded-t-full bg-[var(--brand-ink)]">
               <svg viewBox="0 0 320 400" className="block w-full">
                 <g fill="none" stroke="#f0e6d3" strokeWidth="3" strokeLinecap="round">
@@ -358,7 +358,7 @@ export default async function HomePage() {
       {/* لماذا الزين */}
       <div className="ds-bg-dune">
         <section className="mx-auto max-w-7xl px-5 py-14 md:px-8 md:py-20">
-          <dl className="grid gap-5 md:grid-cols-2 md:gap-6 lg:grid-cols-4">
+          <dl className="grid gap-5 sm:grid-cols-2 md:gap-6 lg:grid-cols-4">
             {trust.map((x) => {
               const Icon = x.icon;
               return (
@@ -388,7 +388,7 @@ export default async function HomePage() {
           <p className="mx-auto mt-5 max-w-md text-lg text-[#f5ede0]/75">{t("ctaText")}</p>
           <Link
             href="/register"
-            className="ds-btn mt-9 bg-[var(--brand-gold)] px-10 py-5 text-lg text-[#0f0d0a] hover:bg-[var(--brand-gold-light)]"
+            className="ds-btn mt-9 w-full bg-[var(--brand-gold)] px-6 py-5 text-lg sm:w-auto sm:px-10 text-[#0f0d0a] hover:bg-[var(--brand-gold-light)]"
           >
             {t("registerCta")}
           </Link>
@@ -396,4 +396,4 @@ export default async function HomePage() {
       </section>
     </main>
   );
-}
+} 
